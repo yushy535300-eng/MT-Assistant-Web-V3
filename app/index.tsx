@@ -1856,63 +1856,136 @@ const FloatingOrb = memo(function FloatingOrb({
   );
 });
 
+const TZ_API_BASES = [
+  "https://www.tz6868.com",
+  "https://www.tz6868.cc",
+] as const;
+const TZ_ACTIVE_BASE_KEY = "mt_tz_active_api_base_v1";
+let activeTzApiBase: string = TZ_API_BASES[0];
+
+function getActiveTzApiBase(): string {
+  if (typeof window !== "undefined") {
+    try {
+      const saved = window.sessionStorage.getItem(TZ_ACTIVE_BASE_KEY) || "";
+      if ((TZ_API_BASES as readonly string[]).includes(saved)) {
+        activeTzApiBase = saved;
+      }
+    } catch {}
+  }
+  return activeTzApiBase;
+}
+
+function setActiveTzApiBase(base: string) {
+  if (!(TZ_API_BASES as readonly string[]).includes(base)) return;
+  activeTzApiBase = base;
+  if (typeof window !== "undefined") {
+    try {
+      window.sessionStorage.setItem(TZ_ACTIVE_BASE_KEY, base);
+    } catch {}
+  }
+}
+
 async function loginToPlatformFromBrowser(
   platform: "TZ" | "OFA",
   username: string,
   password: string,
   deviceId: string,
 ) {
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 15000);
-  const base =
-    platform === "OFA" ? "https://www.ofa1188.net" : "https://www.tz6868.cc";
-  try {
-    const response = await fetch(`${base}/api/v1/login`, {
-      method: "POST",
-      mode: "cors",
-      headers: {
-        "Content-Type": "application/json",
-        Accept: "application/json, text/plain, */*",
-      },
-      body: JSON.stringify({ username, password, device_id: deviceId }),
-      signal: controller.signal,
-    });
-    const text = await response.text();
-    let data: any = null;
+  const candidates =
+    platform === "OFA"
+      ? ["https://www.ofa1188.net"]
+      : Array.from(new Set([getActiveTzApiBase(), ...TZ_API_BASES]));
+  let lastError: any = null;
+  for (let i = 0; i < candidates.length; i++) {
+    const base = candidates[i];
+    const hasFallback = i < candidates.length - 1;
+    const controller = new AbortController();
+    const timeout = setTimeout(
+      () => controller.abort(),
+      hasFallback ? 8000 : 15000,
+    );
     try {
-      data = text ? JSON.parse(text) : null;
-    } catch {}
-    const token =
-      data?.data?.token ??
-      data?.token ??
-      data?.data?.access_token ??
-      data?.access_token;
-    if (!response.ok || !token) {
-      const msg = String(
-        data?.message ?? data?.msg ?? data?.error ?? "",
-      ).trim();
-      if (
-        response.status === 401 ||
-        response.status === 422 ||
-        /帳號|密碼|password|account|login/i.test(msg)
-      )
-        throw new Error(msg || "TZ 帳號或密碼不正確");
-      throw new Error(msg || `登入驗證失敗 (${response.status || "NETWORK"})`);
+      const response = await fetch(`${base}/api/v1/login`, {
+        method: "POST",
+        mode: "cors",
+        headers: {
+          "Content-Type": "application/json",
+          Accept: "application/json, text/plain, */*",
+        },
+        body: JSON.stringify({ username, password, device_id: deviceId }),
+        signal: controller.signal,
+      });
+      const text = await response.text();
+      let data: any = null;
+      try {
+        data = text ? JSON.parse(text) : null;
+      } catch {}
+      const token =
+        data?.data?.token ??
+        data?.token ??
+        data?.data?.access_token ??
+        data?.access_token;
+      if (!response.ok || !token) {
+        const msg = String(
+          data?.message ?? data?.msg ?? data?.error ?? "",
+        ).trim();
+        if (response.status === 429) {
+          const rateErr: any = new Error(
+            msg || "平台暫時限制登入次數，請稍後再試",
+          );
+          rateErr.rateLimited = true;
+          rateErr.status = 429;
+          throw rateErr;
+        }
+        if (
+          response.status === 401 ||
+          response.status === 422 ||
+          /帳號|密碼|password|account|login/i.test(msg)
+        ) {
+          const authErr: any = new Error(msg || "TZ 帳號或密碼不正確");
+          authErr.authFailed = true;
+          authErr.status = response.status;
+          throw authErr;
+        }
+        const httpErr: any = new Error(
+          msg || `登入驗證失敗 (${response.status || "NETWORK"})`,
+        );
+        httpErr.status = response.status;
+        throw httpErr;
+      }
+      if (platform === "TZ") setActiveTzApiBase(base);
+      return String(token);
+    } catch (error: any) {
+      const wrapped =
+        error?.name === "AbortError"
+          ? Object.assign(new Error("登入驗證逾時，請稍後再試"), {
+              aborted: true,
+            })
+          : error instanceof TypeError
+            ? Object.assign(
+                new Error("瀏覽器無法連到登入驗證服務，請確認網路後再試"),
+                { network: true },
+              )
+            : error;
+      lastError = wrapped;
+      const isAuthFailure = Boolean(wrapped?.authFailed);
+      const isRateLimited = Boolean(
+        wrapped?.rateLimited || wrapped?.status === 429,
+      );
+      if (isAuthFailure || isRateLimited || !hasFallback) {
+        throw wrapped;
+      }
+    } finally {
+      clearTimeout(timeout);
     }
-    return String(token);
-  } catch (error: any) {
-    if (error?.name === "AbortError")
-      throw new Error("登入驗證逾時，請稍後再試");
-    if (error instanceof TypeError)
-      throw new Error("瀏覽器無法連到登入驗證服務，請確認網路後再試");
-    throw error;
-  } finally {
-    clearTimeout(timeout);
   }
+  throw lastError || new Error("瀏覽器無法連到登入驗證服務，請確認網路後再試");
 }
 
 function platformApiBase(platform: "TZ" | "OFA") {
-  return platform === "OFA" ? "https://www.ofa1188.net" : "https://www.tz6868.cc";
+  return platform === "OFA"
+    ? "https://www.ofa1188.net"
+    : getActiveTzApiBase();
 }
 
 function providerDisplayName(

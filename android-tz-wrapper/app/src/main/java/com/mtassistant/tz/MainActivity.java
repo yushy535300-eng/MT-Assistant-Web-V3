@@ -18,7 +18,7 @@ public class MainActivity extends Activity {
     private WebView web;
     private WebView dgWeb;
     private static final String APP_URL="https://mt-assistant-web-v3.onrender.com/";
-    private static final String TZ_HOST="www.tz6868.cc";
+    private static final Set<String> TZ_HOSTS=new HashSet<>(Arrays.asList("www.tz6868.com","www.tz6868.cc"));
 
     @Override public void onCreate(Bundle b){
         super.onCreate(b);
@@ -203,7 +203,8 @@ public class MainActivity extends Activity {
                 try{
                     JSONObject o=new JSONObject(optionsJson); URL u=new URL(o.getString("url"));
                     // Native bridge is intentionally locked to TZ login HTTPS only.
-                    if(!"https".equalsIgnoreCase(u.getProtocol()) || !TZ_HOST.equalsIgnoreCase(u.getHost()) || !"/api/v1/login".equals(u.getPath())) throw new SecurityException("Blocked native HTTP destination");
+                    String host=u.getHost()==null?"":u.getHost().toLowerCase(Locale.US);
+                    if(!"https".equalsIgnoreCase(u.getProtocol()) || !TZ_HOSTS.contains(host) || !"/api/v1/login".equals(u.getPath())) throw new SecurityException("Blocked native HTTP destination");
                     String method=o.optString("method","POST"); if(!"POST".equalsIgnoreCase(method)) throw new SecurityException("Blocked HTTP method");
                     HttpURLConnection c=(HttpURLConnection)u.openConnection(); c.setRequestMethod("POST"); c.setConnectTimeout(o.optInt("connectTimeout",15000)); c.setReadTimeout(o.optInt("readTimeout",15000)); c.setUseCaches(false); c.setDoOutput(true);
                     JSONObject headers=o.optJSONObject("headers"); if(headers!=null){Iterator<String> it=headers.keys();while(it.hasNext()){String k=it.next();c.setRequestProperty(k,headers.optString(k));}}

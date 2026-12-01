@@ -403,50 +403,71 @@ const FloatingOrb = memo(function FloatingOrb({
 });
 
 async function loginToTzFromBrowser(username:string,password:string,deviceId:string){
-  const controller=new AbortController();
-  const timeout=setTimeout(()=>controller.abort(),15000);
-  try{
-    const response=await fetch("https://www.tz6868.cc/api/v1/login",{
-      method:"POST",
-      mode:"cors",
-      headers:{
-        "Content-Type":"application/json",
-        "Accept":"application/json, text/plain, */*",
-      },
-      body:JSON.stringify({username,password,device_id:deviceId}),
-      signal:controller.signal,
-    });
-    const text=await response.text();
-    let data:any=null;
-    try{data=text?JSON.parse(text):null}catch{}
-    const token=data?.data?.token??data?.token??data?.data?.access_token??data?.access_token;
-    if(!response.ok||!token){
-      const msg=String(data?.message??data?.msg??data?.error??"").trim();
-      if(response.status===401||response.status===422||/帳號|密碼|password|account|login/i.test(msg)){
-        throw new Error(msg||"TZ 帳號或密碼不正確");
+  const candidates=["https://www.tz6868.com","https://www.tz6868.cc"];
+  let lastError:any=null;
+  for(let i=0;i<candidates.length;i++){
+    const base=candidates[i];
+    const hasFallback=i<candidates.length-1;
+    const controller=new AbortController();
+    const timeout=setTimeout(()=>controller.abort(),hasFallback?8000:15000);
+    try{
+      const response=await fetch(`${base}/api/v1/login`,{
+        method:"POST",
+        mode:"cors",
+        headers:{
+          "Content-Type":"application/json",
+          "Accept":"application/json, text/plain, */*",
+        },
+        body:JSON.stringify({username,password,device_id:deviceId}),
+        signal:controller.signal,
+      });
+      const text=await response.text();
+      let data:any=null;
+      try{data=text?JSON.parse(text):null}catch{}
+      const token=data?.data?.token??data?.token??data?.data?.access_token??data?.access_token;
+      if(!response.ok||!token){
+        const msg=String(data?.message??data?.msg??data?.error??"").trim();
+        if(response.status===429){
+          const rateErr:any=new Error(msg||"平台暫時限制登入次數，請稍後再試");
+          rateErr.rateLimited=true;
+          rateErr.status=429;
+          throw rateErr;
+        }
+        if(response.status===401||response.status===422||/帳號|密碼|password|account|login/i.test(msg)){
+          const authErr:any=new Error(msg||"TZ 帳號或密碼不正確");
+          authErr.authFailed=true;
+          throw authErr;
+        }
+        throw new Error(msg||`TZ 驗證失敗 (${response.status||"NETWORK"})`);
       }
-      throw new Error(msg||`TZ 驗證失敗 (${response.status||"NETWORK"})`);
+      return String(token);
+    }catch(error:any){
+      const wrapped=error?.name==="AbortError"
+        ?new Error("TZ 驗證逾時，請稍後再試")
+        :error instanceof TypeError
+          ?new Error("瀏覽器無法連到 TZ 驗證服務，請確認網路後再試")
+          :error;
+      lastError=wrapped;
+      if(wrapped?.authFailed||wrapped?.rateLimited||wrapped?.status===429||!hasFallback){
+        throw wrapped;
+      }
+    }finally{
+      clearTimeout(timeout);
     }
-    return String(token);
-  }catch(error:any){
-    if(error?.name==="AbortError")throw new Error("TZ 驗證逾時，請稍後再試");
-    if(error instanceof TypeError)throw new Error("瀏覽器無法連到 TZ 驗證服務，請確認網路後再試");
-    throw error;
-  }finally{
-    clearTimeout(timeout);
   }
+  throw lastError||new Error("瀏覽器無法連到 TZ 驗證服務，請確認網路後再試");
 }
 
 function getTzLoginDeviceId(){
   if(typeof window === "undefined") return "web";
   const key="mt_tz_device_id";
-  let id=window.localStorage.getItem(key);
-  if(!id){
-    id="xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g,c=>{
-      const r=Math.floor(Math.random()*16);
-      return (c==="x"?r:(r&0x3|0x8)).toString(16);
-    });
-    window.localStorage.setItem(key,id);
+  let id="";
+  try{id=window.localStorage.getItem(key)||"";}catch{}
+  if(!/^[a-f0-9]{32}$/i.test(id)){
+    const bytes=new Uint8Array(16);
+    window.crypto.getRandomValues(bytes);
+    id=Array.from(bytes,b=>b.toString(16).padStart(2,"0")).join("");
+    try{window.localStorage.setItem(key,id);}catch{}
   }
   return id;
 }
@@ -1231,4 +1252,3 @@ const s=StyleSheet.create({
   modalShade:{flex:1,backgroundColor:"rgba(0,0,0,.72)",alignItems:"center",justifyContent:"center",padding:16},connectionModal:{width:"100%",maxWidth:760,maxHeight:"92%",backgroundColor:"#162231",borderWidth:1,borderColor:"#31506A",borderRadius:8,padding:18},smallModal:{width:"100%",maxWidth:520,backgroundColor:"#162231",borderWidth:1,borderColor:"#31506A",borderRadius:8,padding:18},modalHead:{flexDirection:"row",justifyContent:"space-between",alignItems:"center",marginBottom:12},modalTitle:{color:"#fff",fontSize:17,fontWeight:"800"},modalNote:{color:"#BAC7D0",fontSize:10,lineHeight:15,backgroundColor:"#0C1721",padding:10,borderRadius:5,marginBottom:12},fieldLabel:{color:"#C6D3DC",fontSize:10,marginBottom:5,marginTop:8},modalInput:{height:42,borderWidth:1,borderColor:"#36536A",borderRadius:5,backgroundColor:"#08131D",color:"#fff",paddingHorizontal:10},mappingRow:{flexDirection:"row",gap:6,marginTop:10,flexWrap:"wrap"},mapChip:{color:"#C8D4DD",fontSize:9,backgroundColor:"#263A4C",paddingHorizontal:8,paddingVertical:6,borderRadius:4},modalActions:{flexDirection:"row",gap:7,marginTop:12,flexWrap:"wrap"},actionBtn:{height:38,paddingHorizontal:12,borderRadius:5,justifyContent:"center"},btnText:{color:"#fff",fontWeight:"900",fontSize:10},syncText:{color:"#AFC0CB",fontSize:9,marginTop:11},logBox:{height:130,backgroundColor:"#08131D",borderRadius:5,padding:9,marginTop:4},logText:{color:"#B8C8D2",fontSize:8,lineHeight:13},helpText:{color:"#D2DDE4",fontSize:11,lineHeight:18},
   mtScreen:{flex:1,backgroundColor:"#05090E"},mtTop:{minHeight:58,paddingHorizontal:14,flexDirection:"row",alignItems:"center",justifyContent:"space-between",backgroundColor:"#10202D",borderBottomWidth:1,borderBottomColor:"#28465A"},mtTitle:{color:"#fff",fontSize:15,fontWeight:"900"},iframeWrap:{flex:1},nativeMtFallback:{flex:1,alignItems:"center",justifyContent:"center"},toast:{position:"absolute",bottom:78,left:20,right:20,backgroundColor:"#203A4E",borderRadius:8,padding:9,zIndex:200},toastText:{color:"#fff",textAlign:"center",fontSize:10}
 });
-
