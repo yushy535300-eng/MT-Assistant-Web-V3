@@ -57,7 +57,7 @@ const initialTables: TableData[] = baccaratTableIds.map((apiId) => ({
 }));
 const lineContactUrl = "https://line.me/ti/p/k2pkYGXGL3";
 const threadsUrl = "https://www.threads.com/@uss0857?igshid=NTc4MTIwNjQ2YQ==";
-const tzRegisterUrl = "https://shy9453.tz6868.cc";
+const tzRegisterUrl = "https://shy9453.tz6868.com";
 const resultColor = (r?: Result) => r === "莊" ? "#EF4E57" : r === "閒" ? "#2879E5" : r === "和" ? "#20B66B" : "#70889A";
 const strategies: StrategyName[] = ["平注","馬丁","達朗貝爾","Fibonacci","Paroli","1-3-2-6","Labouchere","Oscar's Grind"];
 

@@ -23,7 +23,13 @@ function validateLinks(value){
  out.shared.threadsName=threadsName;
  return out;
 }
-function sharedLinks(agent){const links=agent?.program_links||{};return links.shared||links['scarab-heart']||{};}
+function sharedLinks(agent){
+ const links=agent?.program_links||{};
+ const shared=links.shared||links['scarab-heart']||{};
+ if(typeof shared.register!=='string')return shared;
+ const register=shared.register.replace(/^(https:\/\/(?:[a-z0-9-]+\.)*tz6868)\.cc(?=[:/?#]|$)/i,'$1.com');
+ return {...shared,register};
+}
 function agentSlug(agent){return agent?.login_username||agent?.ref_slug||'';}
 async function ensureProgramSchema(db){if(jobs.has(db))return jobs.get(db);const job=(async()=>{await db.query(`CREATE TABLE IF NOT EXISTS scarab_agents(id BIGSERIAL PRIMARY KEY,name VARCHAR(80) NOT NULL,role VARCHAR(16) NOT NULL CHECK(role IN ('office','agent')),parent_id BIGINT REFERENCES scarab_agents(id),password_hash TEXT,permissions JSONB NOT NULL DEFAULT '{}',enabled BOOLEAN NOT NULL DEFAULT TRUE,version INTEGER NOT NULL DEFAULT 1,created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),UNIQUE(parent_id,name))`);await db.query(`ALTER TABLE scarab_agents ADD COLUMN IF NOT EXISTS deleted_at TIMESTAMPTZ NULL;ALTER TABLE scarab_agents ADD COLUMN IF NOT EXISTS superadmin BOOLEAN NOT NULL DEFAULT FALSE;ALTER TABLE scarab_agents ADD COLUMN IF NOT EXISTS program_access JSONB NULL;ALTER TABLE scarab_agents ADD COLUMN IF NOT EXISTS program_links JSONB NOT NULL DEFAULT '{}';ALTER TABLE scarab_agents ADD COLUMN IF NOT EXISTS ref_slug TEXT NULL;ALTER TABLE scarab_agents ADD COLUMN IF NOT EXISTS login_username TEXT NULL;CREATE UNIQUE INDEX IF NOT EXISTS scarab_agent_ref_slug ON scarab_agents(ref_slug);CREATE UNIQUE INDEX IF NOT EXISTS scarab_agent_login_username ON scarab_agents(LOWER(login_username)) WHERE login_username IS NOT NULL;UPDATE scarab_agents SET login_username='agent'||id WHERE login_username IS NULL;ALTER TABLE tz_whitelist ADD COLUMN IF NOT EXISTS program_access JSONB NULL;ALTER TABLE tz_whitelist ADD COLUMN IF NOT EXISTS agent_id BIGINT REFERENCES scarab_agents(id);ALTER TABLE tz_whitelist ADD COLUMN IF NOT EXISTS office_id BIGINT REFERENCES scarab_agents(id);ALTER TABLE tz_whitelist ADD COLUMN IF NOT EXISTS last_used_at TIMESTAMPTZ NULL`);})();jobs.set(db,job);try{return await job;}catch(e){jobs.delete(db);throw e;}}
 async function programAllowed(db,row,appId){if(!IDS.includes(appId)||!grants(row.program_access,true)[appId])return false;if(!row.agent_id)return true;const a=(await db.query('SELECT * FROM scarab_agents WHERE id=$1',[row.agent_id])).rows[0];if(!a||!a.enabled||a.deleted_at||!a.superadmin&&!grants(a.program_access)[appId])return false;if(a.parent_id){const o=(await db.query('SELECT enabled,deleted_at,program_access FROM scarab_agents WHERE id=$1',[a.parent_id])).rows[0];if(!o?.enabled||o.deleted_at||!a.superadmin&&!grants(o.program_access)[appId])return false;}return true;}

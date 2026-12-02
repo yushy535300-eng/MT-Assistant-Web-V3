@@ -50,7 +50,7 @@ function destination(url,label=''){
  const host=u.hostname.toLowerCase(),name=String(label||'');
  if(['line.me','lin.ee'].includes(host)||/LINE|客服|聯繫|忘記密碼/i.test(name))return config.links.support||null;
  if(['threads.com','www.threads.com'].includes(host)||/threads|脆|追蹤|follow/i.test(name))return currentThreads()||'#';
- if(u.searchParams.get('id')==='register'||host==='shy9453.tz6868.cc'||/註冊|建立帳號/i.test(name))return config.links.register||null;
+ if(u.searchParams.get('id')==='register'||['shy9453.tz6868.com','shy9453.tz6868.cc'].includes(host)||/註冊|建立帳號/i.test(name))return config.links.register||null;
  if(programOrigins.includes(u.origin)){
   const entry=Object.values(config.entries||{}).find(v=>{try{return new URL(v).origin===u.origin;}catch{return false;}});
   if(!entry)return '#';

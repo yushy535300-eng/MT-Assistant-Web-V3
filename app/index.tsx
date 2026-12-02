@@ -526,7 +526,7 @@ function isSaOpenTable(t: {
 
 const lineContactUrl = "https://line.me/ti/p/k2pkYGXGL3";
 const threadsUrl = "https://www.threads.com/@hacklook_";
-const tzRegisterUrl = "https://shy9453.tz6868.cc";
+const tzRegisterUrl = "https://shy9453.tz6868.com";
 const resultColor = (r?: Result) =>
   r === "莊"
     ? "#EF4E57"
