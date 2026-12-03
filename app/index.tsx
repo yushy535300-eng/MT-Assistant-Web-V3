@@ -7436,13 +7436,18 @@ export default function HomeScreen() {
     if (!panel) return;
     let lastGeometry = "";
     const header = document.getElementById(embeddedTool ? "scarab-original-tool-header" : "scarab-original-main-header");
+    const dragStrip = embeddedTool ? document.getElementById("scarab-tool-drag-strip") : null;
+    const toolActions = embeddedTool ? document.getElementById("scarab-tool-actions") : null;
     const report = () => {
       const paintedHeight = Math.ceil(panel.getBoundingClientRect().height);
       if (paintedHeight <= 0) return;
       const height = expanded ? Math.max(paintedHeight, 510) : paintedHeight;
-      const rect = header?.getBoundingClientRect();
-      const handle = rect && rect.width > 0 && rect.height > 0
-        ? {x:rect.left,y:rect.top,width:Math.max(0,rect.width-4),height:rect.height}
+      const strip = dragStrip?.getBoundingClientRect();
+      const actions = toolActions?.getBoundingClientRect();
+      const rect = strip && actions ? strip : header?.getBoundingClientRect();
+      const right = rect ? (strip&&actions ? Math.min(rect.right,actions.left) : rect.right) : 0;
+      const handle = rect && right > rect.left && rect.height > 0
+        ? {x:rect.left,y:rect.top,width:Math.max(0,right-rect.left-4),height:rect.height}
         : undefined;
       const geometry = JSON.stringify({height,handle});
       if (geometry === lastGeometry) return;
@@ -7459,6 +7464,8 @@ export default function HomeScreen() {
     const observer = typeof ResizeObserver === "function" ? new ResizeObserver(report) : null;
     observer?.observe(panel);
     if (header) observer?.observe(header);
+    if (dragStrip) observer?.observe(dragStrip);
+    if (toolActions) observer?.observe(toolActions);
     window.addEventListener("resize", report);
     window.addEventListener("message", onMessage);
     return () => {
@@ -8750,7 +8757,7 @@ export default function HomeScreen() {
           { transform: terminalParityPosition.getTranslateTransform() },
         ]}
       >
-        <View style={s.terminalHeader} {...(!embeddedTool ? terminalParityDrag.panHandlers : {})}>
+        <View nativeID={embeddedTool ? "scarab-tool-drag-strip" : undefined} style={s.terminalHeader} {...(!embeddedTool ? terminalParityDrag.panHandlers : {})}>
           <View nativeID={embeddedTool ? "scarab-original-tool-header" : undefined} style={s.v38HeaderLeft}>
             <MaterialIcons name="functions" size={16} color="#8ED8FF" />
             <View>
@@ -8759,6 +8766,7 @@ export default function HomeScreen() {
             </View>
           </View>
           <Pressable
+            nativeID={embeddedTool ? "scarab-tool-actions" : undefined}
             onPress={() => embeddedTool ? postToFloatingParent({type:"scarab-mt-original-close"}) : setTerminalParityOpen(false)}
             style={s.iconBtn}
           >
@@ -8840,7 +8848,7 @@ export default function HomeScreen() {
           { transform: v38Position.getTranslateTransform() },
         ]}
       >
-        <View style={s.v38Header} {...(!embeddedTool ? v38Drag.panHandlers : {})}>
+        <View nativeID={embeddedTool ? "scarab-tool-drag-strip" : undefined} style={s.v38Header} {...(!embeddedTool ? v38Drag.panHandlers : {})}>
           <View nativeID={embeddedTool ? "scarab-original-tool-header" : undefined} style={s.v38HeaderLeft}>
             <MaterialIcons
               name={v38DetailOpen ? "functions" : "calculate"}
@@ -8856,7 +8864,7 @@ export default function HomeScreen() {
               </Text>
             </View>
           </View>
-          <View style={s.row}>
+          <View nativeID={embeddedTool ? "scarab-tool-actions" : undefined} style={s.row}>
             {v38DetailOpen ? (
               <Pressable
                 onPress={() => setV38DetailOpen(false)}
