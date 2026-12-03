@@ -7429,7 +7429,9 @@ export default function HomeScreen() {
 
   useEffect(() => {
     if (!embeddedFloating) return;
-    const expanded = !embeddedTool && (stopLossOpen || roomDropdownOpen || aiMenuOpen);
+    // AI and table menus overlay the original panel. The iframe needs
+    // additional height only when it hosts the separate stop-loss modal.
+    const expanded = !embeddedTool && stopLossOpen;
     const panel = document.getElementById(embeddedTool ? "scarab-original-mt-tool" : "scarab-original-mt-panel");
     if (!panel) return;
     let lastHeight = 0;
@@ -7458,7 +7460,7 @@ export default function HomeScreen() {
       window.removeEventListener("resize", report);
       window.removeEventListener("message", onMessage);
     };
-  },[embeddedFloating,embeddedTool,stopLossOpen,roomDropdownOpen,aiMenuOpen,panelMobileScale]);
+  },[embeddedFloating,embeddedTool,stopLossOpen,panelMobileScale]);
 
   useEffect(() => {
     if (!embeddedFloating) return;
