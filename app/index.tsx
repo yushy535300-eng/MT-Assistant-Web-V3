@@ -1895,23 +1895,6 @@ async function loginToPlatformFromBrowser(
     platform === "OFA"
       ? ["https://www.ofa1188.net"]
       : Array.from(new Set([getActiveTzApiBase(), ...TZ_API_BASES]));
-  if (
-    platform === "TZ" &&
-    typeof window !== "undefined" &&
-    (window as any).__tzTurnstileLogin &&
-    typeof (window as any).__tzTurnstileLogin.loginWithTurnstile === "function"
-  ) {
-    const result = await (
-      window as any
-    ).__tzTurnstileLogin.loginWithTurnstile(
-      candidates,
-      username,
-      password,
-      deviceId,
-    );
-    setActiveTzApiBase(result.base);
-    return String(result.token);
-  }
   let lastError: any = null;
   for (let i = 0; i < candidates.length; i++) {
     const base = candidates[i];
