@@ -3918,12 +3918,17 @@ function isPhoneWebClient(width: number) {
 }
 
 const FLOATING_PARENT_ORIGIN = "https://scarabheart2.onrender.com";
+function floatingParentOrigin() {
+  const host = new URLSearchParams(window.location.search).get("scarabHost");
+  return host && /^https:\/\/gs[ab]\.ofalive99\.net$/i.test(host) ? host : FLOATING_PARENT_ORIGIN;
+}
 function postToFloatingParent(message: object) {
-  window.parent.postMessage(message, FLOATING_PARENT_ORIGIN);
+  window.parent.postMessage(message, floatingParentOrigin());
 }
 
 export default function HomeScreen() {
   const [embeddedFloating,setEmbeddedFloating] = useState(false);
+  const [embeddedTool,setEmbeddedTool] = useState<"cards" | "parity" | null>(null);
   const { width, height } = useWindowDimensions();
   const desktop = width >= 1000;
   const tablet = width >= 700 && width < 1000;
@@ -3939,7 +3944,7 @@ export default function HomeScreen() {
   // Mobile uses the SAME 560px desktop canvas. Only the outer canvas is scaled.
   // This keeps desktop typography/card proportions instead of shrinking a wider 660px canvas.
   const panelMobileCanvasWidth = panelDesktopWidth;
-  const panelMobileTargetWidth = Math.min(Math.max(280, width - 20), 520);
+  const panelMobileTargetWidth = Math.min(embeddedFloating ? width : Math.max(280, width - 20), 520);
   const panelBaseWidth = desktop ? panelDesktopWidth : panelMobileCanvasWidth;
   const panelMobileScale = Math.min(
     1,
@@ -4144,12 +4149,16 @@ export default function HomeScreen() {
     async () => {},
   );
   const [floatingOpen, setFloatingOpen] = useState(false);
-  const [embeddedPanelHeight,setEmbeddedPanelHeight] = useState(230);
   useEffect(() => {
     if (Platform.OS !== "web" || window.parent === window ||
         new URLSearchParams(window.location.search).get("scarabFloating") !== "1") return;
+    const tool = new URLSearchParams(window.location.search).get("scarabTool");
+    const independent = tool === "cards" || tool === "parity" ? tool : null;
+    setEmbeddedTool(independent);
     setEmbeddedFloating(true);
-    setFloatingOpen(true);
+    setFloatingOpen(!independent);
+    if (independent === "cards") setV38Open(true);
+    if (independent === "parity") setTerminalParityOpen(true);
   },[]);
   const [roomDropdownOpen, setRoomDropdownOpen] = useState(false);
   const roomDropdownOpenRef = useRef(false);
@@ -7372,7 +7381,7 @@ export default function HomeScreen() {
   useEffect(() => {
     if (!embeddedFloating) return;
     const receive = (event: MessageEvent) => {
-      if (event.origin !== FLOATING_PARENT_ORIGIN || event.source !== window.parent ||
+      if (event.origin !== floatingParentOrigin() || event.source !== window.parent ||
           event.data?.type !== "scarab-mt-live" || !Array.isArray(event.data.snapshot?.tables)) return;
       const snapshot = event.data.snapshot;
       const next: TableData[] = [];
@@ -7401,23 +7410,89 @@ export default function HomeScreen() {
       setMtTables(next);
       setMtSnapshotReady(true);
       setV38ByTable(cards);
-      setAssistTableId(current => next.some(table => table.apiId === current) ? current : next[0]?.id || "");
+      setAssistTableId(current => {
+        const preferred = embeddedTool && next.some(table => table.id === event.data.selectedTable)
+          ? event.data.selectedTable : current;
+        return next.some(table => table.id === preferred) ? preferred : next[0]?.id || "";
+      });
       const report = snapshot.pnl;
       setTodayPnl(report?.day === mtTodayReportDay() && Number.isFinite(report?.value) ? report.value : null);
     };
     window.addEventListener("message", receive);
     postToFloatingParent({type:"scarab-mt-original-ready"});
     return () => window.removeEventListener("message", receive);
-  }, [embeddedFloating]);
+  }, [embeddedFloating,embeddedTool]);
+
+  useEffect(() => {
+    if(embeddedFloating&&!embeddedTool)postToFloatingParent({type:"scarab-mt-original-table",tableId:assistTableId});
+  },[embeddedFloating,embeddedTool,assistTableId]);
 
   useEffect(() => {
     if (!embeddedFloating) return;
-    postToFloatingParent({
-      type:"scarab-mt-original-size",
-      height: v38Open || terminalParityOpen || stopLossOpen || roomDropdownOpen || aiMenuOpen
-        ? Math.max(embeddedPanelHeight, 510) : embeddedPanelHeight
-    });
-  },[embeddedFloating,embeddedPanelHeight,v38Open,terminalParityOpen,stopLossOpen,roomDropdownOpen,aiMenuOpen]);
+    const expanded = !embeddedTool && (stopLossOpen || roomDropdownOpen || aiMenuOpen);
+    const panel = document.getElementById(embeddedTool ? "scarab-original-mt-tool" : "scarab-original-mt-panel");
+    if (!panel) return;
+    let lastHeight = 0;
+    const report = () => {
+      const paintedHeight = Math.ceil(panel.getBoundingClientRect().height);
+      if (paintedHeight <= 0) return;
+      const height = expanded ? Math.max(paintedHeight, 510) : paintedHeight;
+      if (height === lastHeight) return;
+      lastHeight = height;
+      postToFloatingParent({type:"scarab-mt-original-size",height});
+    };
+    const onMessage = (event: MessageEvent) => {
+      if (event.origin !== floatingParentOrigin() || event.source !== window.parent ||
+          event.data?.type !== "scarab-mt-original-measure") return;
+      lastHeight = 0;
+      report();
+    };
+    const frame = requestAnimationFrame(report);
+    const observer = typeof ResizeObserver === "function" ? new ResizeObserver(report) : null;
+    observer?.observe(panel);
+    window.addEventListener("resize", report);
+    window.addEventListener("message", onMessage);
+    return () => {
+      cancelAnimationFrame(frame);
+      observer?.disconnect();
+      window.removeEventListener("resize", report);
+      window.removeEventListener("message", onMessage);
+    };
+  },[embeddedFloating,embeddedTool,stopLossOpen,roomDropdownOpen,aiMenuOpen,panelMobileScale]);
+
+  useEffect(() => {
+    if (!embeddedFloating) return;
+    const header = document.getElementById(embeddedTool ? "scarab-original-tool-header" : "scarab-original-main-header");
+    if (!header) return;
+    let pointer: number | null = null;
+    let lastX = 0, lastY = 0;
+    const down = (event: PointerEvent) => {
+      if (event.button !== 0 || !event.isPrimary ||
+          (event.target instanceof Element && event.target.closest("button,[role=button]"))) return;
+      pointer = event.pointerId;
+      lastX = event.screenX;
+      lastY = event.screenY;
+      header.setPointerCapture(pointer);
+    };
+    const move = (event: PointerEvent) => {
+      if (pointer !== event.pointerId) return;
+      postToFloatingParent({type:"scarab-mt-original-drag",dx:event.screenX-lastX,dy:event.screenY-lastY});
+      lastX = event.screenX;
+      lastY = event.screenY;
+    };
+    const end = () => { pointer = null; };
+    header.addEventListener("pointerdown",down);
+    header.addEventListener("pointermove",move);
+    header.addEventListener("pointerup",end);
+    header.addEventListener("pointercancel",end);
+    header.style.touchAction = "none";
+    return () => {
+      header.removeEventListener("pointerdown",down);
+      header.removeEventListener("pointermove",move);
+      header.removeEventListener("pointerup",end);
+      header.removeEventListener("pointercancel",end);
+    };
+  },[embeddedFloating,embeddedTool]);
 
   const syncAssist = () => {
     if (embeddedFloating) {
@@ -8332,11 +8407,11 @@ export default function HomeScreen() {
     if (!floatingOpen) return null;
     return (
       <Animated.View
+        nativeID={embeddedFloating ? "scarab-original-mt-panel" : undefined}
         onLayout={(e: any) => {
           const l = e.nativeEvent?.layout;
           if (l?.width && l?.height) {
             panelSizeRef.current = { width: l.width, height: l.height };
-            if (embeddedFloating) setEmbeddedPanelHeight(Math.ceil(l.height * (desktop ? 1 : panelMobileScale)) + 12);
           }
         }}
         style={[
@@ -8374,7 +8449,8 @@ export default function HomeScreen() {
                 } as any)
               : null,
           ]}
-          {...panelDrag.panHandlers}
+          nativeID={embeddedFloating ? "scarab-original-main-header" : undefined}
+          {...(!embeddedFloating ? panelDrag.panHandlers : {})}
         >
           <View style={s.floatHeadLeft}>
             <MatrixMark size={25} brand={activePlatform} />
@@ -8436,7 +8512,7 @@ export default function HomeScreen() {
               <Text style={[s.iconText, !desktop && s.iconTextMobile]}>同步</Text>
             </Pressable>
             <Pressable
-              onPress={() => setV38Open((v) => !v)}
+              onPress={() => embeddedFloating ? postToFloatingParent({type:"scarab-mt-original-tool",tool:"cards"}) : setV38Open((v) => !v)}
               style={[s.iconTextBtn, !desktop && s.iconTextBtnMobile, v38Open && s.v38LaunchActive]}
               hitSlop={!desktop ? 10 : 0}
             >
@@ -8444,7 +8520,7 @@ export default function HomeScreen() {
               <Text style={[s.iconText, !desktop && s.iconTextMobile]}>算牌</Text>
             </Pressable>
             <Pressable
-              onPress={() => setTerminalParityOpen((v) => !v)}
+              onPress={() => embeddedFloating ? postToFloatingParent({type:"scarab-mt-original-tool",tool:"parity"}) : setTerminalParityOpen((v) => !v)}
               style={[s.iconTextBtn, !desktop && s.iconTextBtnMobile, terminalParityOpen && s.v38LaunchActive]}
               hitSlop={!desktop ? 10 : 0}
             >
@@ -8657,14 +8733,16 @@ export default function HomeScreen() {
       : "等待完整開牌";
     return (
       <Animated.View
+        nativeID={embeddedTool ? "scarab-original-mt-tool" : undefined}
         style={[
           s.terminalPanel,
           !desktop && s.terminalPanelMobile,
           insideMt && s.v38PanelMt,
+          embeddedTool ? {left:0,top:0,right:"auto",width:"100%",maxWidth:"100%"} : null,
           { transform: terminalParityPosition.getTranslateTransform() },
         ]}
       >
-        <View style={s.terminalHeader} {...terminalParityDrag.panHandlers}>
+        <View nativeID={embeddedTool ? "scarab-original-tool-header" : undefined} style={s.terminalHeader} {...(!embeddedTool ? terminalParityDrag.panHandlers : {})}>
           <View style={s.v38HeaderLeft}>
             <MaterialIcons name="functions" size={16} color="#8ED8FF" />
             <View>
@@ -8673,7 +8751,7 @@ export default function HomeScreen() {
             </View>
           </View>
           <Pressable
-            onPress={() => setTerminalParityOpen(false)}
+            onPress={() => embeddedTool ? postToFloatingParent({type:"scarab-mt-original-close"}) : setTerminalParityOpen(false)}
             style={s.iconBtn}
           >
             <MaterialIcons name="close" size={17} color="#fff" />
@@ -8739,19 +8817,22 @@ export default function HomeScreen() {
     const ready = !!data?.complete;
     const output = (x: V38Side) => (ready ? x : "觀望");
     const close = () => {
+      if(embeddedTool){postToFloatingParent({type:"scarab-mt-original-close"});return;}
       setV38DetailOpen(false);
       setV38Open(false);
     };
     return (
       <Animated.View
+        nativeID={embeddedTool ? "scarab-original-mt-tool" : undefined}
         style={[
           s.v38Panel,
           !desktop && s.v38PanelMobile,
           insideMt && s.v38PanelMt,
+          embeddedTool ? {left:0,top:0,right:"auto",width:"100%",maxWidth:"100%"} : null,
           { transform: v38Position.getTranslateTransform() },
         ]}
       >
-        <View style={s.v38Header} {...v38Drag.panHandlers}>
+        <View nativeID={embeddedTool ? "scarab-original-tool-header" : undefined} style={s.v38Header} {...(!embeddedTool ? v38Drag.panHandlers : {})}>
           <View style={s.v38HeaderLeft}>
             <MaterialIcons
               name={v38DetailOpen ? "functions" : "calculate"}
@@ -9154,10 +9235,9 @@ export default function HomeScreen() {
   if (embeddedFloating) {
     return (
       <View style={{flex:1, backgroundColor:"transparent"}}>
-        {FloatingAssistant({insideMt:true})}
-        {V38Calculator({insideMt:true})}
-        {TerminalParityModel({insideMt:true})}
-        {stopLossDialog}
+        {embeddedTool === "cards" ? V38Calculator({insideMt:true}) :
+          embeddedTool === "parity" ? TerminalParityModel({insideMt:true}) :
+          <>{FloatingAssistant({insideMt:true})}{stopLossDialog}</>}
       </View>
     );
   }

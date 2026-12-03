@@ -2,7 +2,7 @@ import "@/global.css";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Stack } from "expo-router";
 import { StatusBar } from "expo-status-bar";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import "react-native-reanimated";
 import { Platform } from "react-native";
@@ -31,6 +31,23 @@ export default function RootLayout() {
 
   const [insets, setInsets] = useState<EdgeInsets>(initialInsets);
   const [frame, setFrame] = useState<Rect>(initialFrame);
+  const [embeddedFloating,setEmbeddedFloating] = useState(false);
+  useEffect(() => {
+    if (Platform.OS !== "web" || window.parent === window ||
+        new URLSearchParams(window.location.search).get("scarabFloating") !== "1") return;
+    setEmbeddedFloating(true);
+    const root = document.documentElement;
+    const body = document.body;
+    const previousRoot = root.style.backgroundColor;
+    const previousBody = body.style.backgroundColor;
+    root.style.backgroundColor = "transparent";
+    body.style.backgroundColor = "transparent";
+    return () => {
+      root.style.backgroundColor = previousRoot;
+      body.style.backgroundColor = previousBody;
+    };
+  },[]);
+
 
   // Create clients once and reuse them
   const [queryClient] = useState(
@@ -68,7 +85,7 @@ export default function RootLayout() {
           {/* Default to hiding native headers so raw route segments don't appear (e.g. "(tabs)", "products/[id]"). */}
           {/* If a screen needs the native header, explicitly enable it and set a human title via Stack.Screen options. */}
           {/* in order for ios apps tab switching to work properly, use presentation: "fullScreenModal" for login page, whenever you decide to use presentation: "modal*/}
-          <Stack screenOptions={{ headerShown: false }}>
+          <Stack screenOptions={{ headerShown: false, contentStyle: embeddedFloating ? {backgroundColor:"transparent"} : undefined }}>
             <Stack.Screen name="index" />
             <Stack.Screen name="oauth/callback" />
           </Stack>
