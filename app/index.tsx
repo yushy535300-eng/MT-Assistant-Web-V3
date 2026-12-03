@@ -7468,7 +7468,7 @@ export default function HomeScreen() {
     let lastX = 0, lastY = 0;
     const down = (event: PointerEvent) => {
       if (event.button !== 0 || !event.isPrimary ||
-          (event.target instanceof Element && event.target.closest("button,[role=button]"))) return;
+          (event.target instanceof Element && event.target.closest("button,[role=button],[tabindex],input,select,textarea,a"))) return;
       pointer = event.pointerId;
       lastX = event.screenX;
       lastY = event.screenY;
@@ -8449,10 +8449,9 @@ export default function HomeScreen() {
                 } as any)
               : null,
           ]}
-          nativeID={embeddedFloating ? "scarab-original-main-header" : undefined}
           {...(!embeddedFloating ? panelDrag.panHandlers : {})}
         >
-          <View style={s.floatHeadLeft}>
+          <View nativeID={embeddedFloating ? "scarab-original-main-header" : undefined} style={s.floatHeadLeft}>
             <MatrixMark size={25} brand={activePlatform} />
             <View>
               <View style={s.floatBrandLine}>
@@ -8742,8 +8741,8 @@ export default function HomeScreen() {
           { transform: terminalParityPosition.getTranslateTransform() },
         ]}
       >
-        <View nativeID={embeddedTool ? "scarab-original-tool-header" : undefined} style={s.terminalHeader} {...(!embeddedTool ? terminalParityDrag.panHandlers : {})}>
-          <View style={s.v38HeaderLeft}>
+        <View style={s.terminalHeader} {...(!embeddedTool ? terminalParityDrag.panHandlers : {})}>
+          <View nativeID={embeddedTool ? "scarab-original-tool-header" : undefined} style={s.v38HeaderLeft}>
             <MaterialIcons name="functions" size={16} color="#8ED8FF" />
             <View>
               <Text style={s.terminalTitle}>終值奇偶模型</Text>
@@ -8832,8 +8831,8 @@ export default function HomeScreen() {
           { transform: v38Position.getTranslateTransform() },
         ]}
       >
-        <View nativeID={embeddedTool ? "scarab-original-tool-header" : undefined} style={s.v38Header} {...(!embeddedTool ? v38Drag.panHandlers : {})}>
-          <View style={s.v38HeaderLeft}>
+        <View style={s.v38Header} {...(!embeddedTool ? v38Drag.panHandlers : {})}>
+          <View nativeID={embeddedTool ? "scarab-original-tool-header" : undefined} style={s.v38HeaderLeft}>
             <MaterialIcons
               name={v38DetailOpen ? "functions" : "calculate"}
               size={18}
