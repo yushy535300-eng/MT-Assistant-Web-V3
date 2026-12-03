@@ -3917,7 +3917,13 @@ function isPhoneWebClient(width: number) {
   }
 }
 
+const FLOATING_PARENT_ORIGIN = "https://scarabheart2.onrender.com";
+function postToFloatingParent(message: object) {
+  window.parent.postMessage(message, FLOATING_PARENT_ORIGIN);
+}
+
 export default function HomeScreen() {
+  const [embeddedFloating,setEmbeddedFloating] = useState(false);
   const { width, height } = useWindowDimensions();
   const desktop = width >= 1000;
   const tablet = width >= 700 && width < 1000;
@@ -4138,6 +4144,13 @@ export default function HomeScreen() {
     async () => {},
   );
   const [floatingOpen, setFloatingOpen] = useState(false);
+  const [embeddedPanelHeight,setEmbeddedPanelHeight] = useState(230);
+  useEffect(() => {
+    if (Platform.OS !== "web" || window.parent === window ||
+        new URLSearchParams(window.location.search).get("scarabFloating") !== "1") return;
+    setEmbeddedFloating(true);
+    setFloatingOpen(true);
+  },[]);
   const [roomDropdownOpen, setRoomDropdownOpen] = useState(false);
   const roomDropdownOpenRef = useRef(false);
   // Freeze the room menu while it is open so live table updates cannot reset its scroll position.
@@ -4252,7 +4265,7 @@ export default function HomeScreen() {
             saTables.filter(isSaOpenTable)
           : mtSnapshotReady
             ? sortMtTablesForLobby(mtTables)
-            : initialTables;
+            : embeddedFloating ? [] : initialTables;
   const tables: TableData[] = allActiveTables;
   // Float / 選桌: same open-only SA list.
   const assistPool: TableData[] = tables;
@@ -4273,7 +4286,7 @@ export default function HomeScreen() {
         ? saConnected || saTables.length > 0
         : activePlatform === "MV"
           ? t9Connected || mvLiveRooms.length > 0
-          : connected;
+          : embeddedFloating ? mtTables.length > 0 : connected;
   const [events, setEvents] = useState<string[]>([]);
   const [toast, setToast] = useState("");
   const [bankroll, setBankroll] = useState(100000);
@@ -7356,7 +7369,61 @@ export default function HomeScreen() {
         .catch(() => {});
     }
   };
+  useEffect(() => {
+    if (!embeddedFloating) return;
+    const receive = (event: MessageEvent) => {
+      if (event.origin !== FLOATING_PARENT_ORIGIN || event.source !== window.parent ||
+          event.data?.type !== "scarab-mt-live" || !Array.isArray(event.data.snapshot?.tables)) return;
+      const snapshot = event.data.snapshot;
+      const next: TableData[] = [];
+      const cards: Record<string, V38PokerState> = {};
+      for (const item of snapshot.tables.slice(0, 100)) {
+        if (typeof item?.id !== "string" || !/^(BAG|BAV|SBG)[A-Z0-9_]{1,23}$/.test(item.id)) continue;
+        const road: Result[] = Array.isArray(item.road)
+          ? item.road.slice(-200).filter((x: unknown) => x === "莊" || x === "閒" || x === "和") : [];
+        const round = Number.isFinite(item.round) ? Math.max(0, Math.trunc(item.round)) : 0;
+        const shoe = typeof item.shoe === "string" ? item.shoe.slice(0, 30) : "—";
+        const countdown = Number.isFinite(item.deadline) && item.deadline > 0
+          ? Math.min(120, Math.max(0, Math.ceil((item.deadline - Date.now()) / 1000))) : undefined;
+        next.push({
+          id:item.id,apiId:item.id,game:"百家樂",name:typeof item.dealer === "string" ? item.dealer.slice(0, 40) : "—",
+          players:"—",shoe,round,countdown,countdownUpdatedAt:Date.now(),live:true,results:road,trend:"",
+          banker:road.filter(x=>x==="莊").length,player:road.filter(x=>x==="閒").length,tie:road.filter(x=>x==="和").length
+        });
+        const hand = Array.isArray(item.cards) ? item.cards.slice(0, 6)
+          .map((value: unknown) => Number.isInteger(value) && Number(value) >= 1 && Number(value) <= 52 ? Number(value) : 0) : [];
+        if (hand.some(Boolean)) {
+          const result = parseV38ShowPoker({body:{table_id:item.id,shoe:item.cardShoe||shoe,round:item.cardRound||round,result:hand}});
+          if (result) cards[item.id] = result;
+        }
+      }
+      liveTablesRef.current = next;
+      setMtTables(next);
+      setMtSnapshotReady(true);
+      setV38ByTable(cards);
+      setAssistTableId(current => next.some(table => table.apiId === current) ? current : next[0]?.id || "");
+      const report = snapshot.pnl;
+      setTodayPnl(report?.day === mtTodayReportDay() && Number.isFinite(report?.value) ? report.value : null);
+    };
+    window.addEventListener("message", receive);
+    postToFloatingParent({type:"scarab-mt-original-ready"});
+    return () => window.removeEventListener("message", receive);
+  }, [embeddedFloating]);
+
+  useEffect(() => {
+    if (!embeddedFloating) return;
+    postToFloatingParent({
+      type:"scarab-mt-original-size",
+      height: v38Open || terminalParityOpen || stopLossOpen || roomDropdownOpen || aiMenuOpen
+        ? Math.max(embeddedPanelHeight, 510) : embeddedPanelHeight
+    });
+  },[embeddedFloating,embeddedPanelHeight,v38Open,terminalParityOpen,stopLossOpen,roomDropdownOpen,aiMenuOpen]);
+
   const syncAssist = () => {
+    if (embeddedFloating) {
+      postToFloatingParent({type:"scarab-mt-original-sync"});
+      return;
+    }
     if (activePlatform === "DG") {
       if (dgConnected) appendEvent("DG 懸浮輔助已同步即時資料");
       else notify("DG 尚未連線");
@@ -7700,6 +7767,8 @@ export default function HomeScreen() {
     [],
   );
   const placeManualBet = (side: BetSide) => {
+    if (embeddedFloating) return;
+
     if (pendingBet) {
       notify("上一筆仍在等待開獎");
       return;
@@ -8178,19 +8247,19 @@ export default function HomeScreen() {
         <View style={s.betButtons}>
           <Pressable
             style={[s.betBtn, { backgroundColor: "#B8323B" }]}
-            onPress={() => placeManualBet("莊")}
+            disabled={embeddedFloating} onPress={() => placeManualBet("莊")}
           >
             <Text style={s.betBtnText}>本局莊</Text>
           </Pressable>
           <Pressable
             style={[s.betBtn, { backgroundColor: "#1764C0" }]}
-            onPress={() => placeManualBet("閒")}
+            disabled={embeddedFloating} onPress={() => placeManualBet("閒")}
           >
             <Text style={s.betBtnText}>本局閒</Text>
           </Pressable>
           <Pressable
             style={[s.betBtn, { backgroundColor: "#238A4B" }]}
-            onPress={() => placeManualBet("和")}
+            disabled={embeddedFloating} onPress={() => placeManualBet("和")}
           >
             <Text style={s.betBtnText}>和局</Text>
           </Pressable>
@@ -8267,6 +8336,7 @@ export default function HomeScreen() {
           const l = e.nativeEvent?.layout;
           if (l?.width && l?.height) {
             panelSizeRef.current = { width: l.width, height: l.height };
+            if (embeddedFloating) setEmbeddedPanelHeight(Math.ceil(l.height * (desktop ? 1 : panelMobileScale)) + 12);
           }
         }}
         style={[
@@ -8274,6 +8344,7 @@ export default function HomeScreen() {
           !desktop ? s.floatPanelMobile : null,
           { width: panelBaseWidth },
           insideMt ? s.floatPanelMt : null,
+          embeddedFloating ? {left:0,top:0,right:"auto",bottom:"auto"} : null,
           Platform.OS === "web"
             ? ({
                 overscrollBehavior: "contain",
@@ -8380,7 +8451,7 @@ export default function HomeScreen() {
               <MaterialIcons name="functions" size={!desktop ? 17 : 15} color="#fff" />
               <Text style={[s.iconText, !desktop && s.iconTextMobile]}>奇偶</Text>
             </Pressable>
-            <Pressable onPress={() => setFloatingOpen(false)} style={[s.iconBtn, !desktop && s.iconBtnMobile]} hitSlop={!desktop ? 10 : 0}>
+            <Pressable onPress={() => { if (embeddedFloating) postToFloatingParent({type:"scarab-mt-original-close"}); else setFloatingOpen(false); }} style={[s.iconBtn, !desktop && s.iconBtnMobile]} hitSlop={!desktop ? 10 : 0}>
               <MaterialIcons name="close" size={!desktop ? 21 : 18} color="#fff" />
             </Pressable>
           </View>
@@ -8977,6 +9048,120 @@ export default function HomeScreen() {
     void openCurrentPlatformRef.current();
   }, [accessGranted, transferBlocking, platformLaunching, activePlatform]);
 
+  const stopLossDialog = (
+        <Modal
+          visible={stopLossOpen}
+          transparent
+          animationType="fade"
+          onRequestClose={() => setStopLossOpen(false)}
+        >
+          <View style={s.stopLossShade}>
+            <View style={s.stopLossModal}>
+              <View style={s.stopLossHead}>
+                <View style={s.stopLossTitleWrap}>
+                  <MaterialIcons
+                    name="health-and-safety"
+                    size={16}
+                    color="#7DD7FF"
+                  />
+                  <Text style={s.stopLossTitle}>止損設定</Text>
+                </View>
+                <Pressable
+                  style={s.stopLossClose}
+                  onPress={() => setStopLossOpen(false)}
+                >
+                  <MaterialIcons name="close" size={18} color="#DDE8F0" />
+                </Pressable>
+              </View>
+              <View style={s.stopLossRow}>
+                <Text style={s.stopLossLabel}>目前餘額</Text>
+                <Text style={s.stopLossBalance}>
+                  {currentBalance === null
+                    ? "—"
+                    : currentBalance.toLocaleString(undefined, {
+                        maximumFractionDigits: 2,
+                      })}
+                </Text>
+              </View>
+              <View style={s.stopLossPrincipalRow}>
+                <Text style={s.stopLossLabel}>本金</Text>
+                <TextInput
+                  value={stopLossPrincipal}
+                  onChangeText={setStopLossPrincipal}
+                  keyboardType="decimal-pad"
+                  placeholder="輸入本金"
+                  placeholderTextColor="#6D8292"
+                  style={s.stopLossInput}
+                />
+              </View>
+              <Pressable
+                style={({ pressed }: any) => [
+                  s.useBalanceBtn,
+                  pressed && s.stopLossMiniBtnPressed,
+                ]}
+                onPress={useCurrentBalanceAsPrincipal}
+              >
+                <Text style={s.useBalanceBtnText}>使用目前餘額</Text>
+              </Pressable>
+              <View style={s.stopLossPercentRow}>
+                <Text style={s.stopLossLabel}>止損比例</Text>
+                <View style={s.stopLossStepper}>
+                  <Pressable
+                    style={s.stepBtn}
+                    onPress={() =>
+                      setStopLossPercent((v) => Math.max(5, v - 5))
+                    }
+                  >
+                    <Text style={s.stepBtnText}>−</Text>
+                  </Pressable>
+                  <Text style={s.stopLossPercent}>{stopLossPercent}%</Text>
+                  <Pressable
+                    style={s.stepBtn}
+                    onPress={() =>
+                      setStopLossPercent((v) => Math.min(90, v + 5))
+                    }
+                  >
+                    <Text style={s.stepBtnText}>＋</Text>
+                  </Pressable>
+                </View>
+              </View>
+              <View style={s.stopLossThresholdRow}>
+                <Text style={s.stopLossLabel}>警戒線</Text>
+                <Text style={s.stopLossThreshold}>
+                  {stopLossThreshold > 0
+                    ? stopLossThreshold.toLocaleString(undefined, {
+                        maximumFractionDigits: 2,
+                      })
+                    : "—"}
+                </Text>
+              </View>
+              <Pressable
+                style={({ pressed }: any) => [
+                  s.stopLossEnableBtn,
+                  pressed && { opacity: 0.78 },
+                ]}
+                onPress={enableStopLoss}
+              >
+                <Text style={s.stopLossEnableText}>
+                  {stopLossEnabled ? "更新提醒" : "開啟提醒"}
+                </Text>
+              </Pressable>
+            </View>
+          </View>
+        </Modal>
+  );
+
+  if (embeddedFloating) {
+    return (
+      <View style={{flex:1, backgroundColor:"transparent"}}>
+        {FloatingAssistant({insideMt:true})}
+        {V38Calculator({insideMt:true})}
+        {TerminalParityModel({insideMt:true})}
+        {stopLossDialog}
+      </View>
+    );
+  }
+
   if (!accessGranted)
     return (
       <AccessScreen
@@ -9497,106 +9682,7 @@ export default function HomeScreen() {
           </View>
         </Modal>
 
-        <Modal
-          visible={stopLossOpen}
-          transparent
-          animationType="fade"
-          onRequestClose={() => setStopLossOpen(false)}
-        >
-          <View style={s.stopLossShade}>
-            <View style={s.stopLossModal}>
-              <View style={s.stopLossHead}>
-                <View style={s.stopLossTitleWrap}>
-                  <MaterialIcons
-                    name="health-and-safety"
-                    size={16}
-                    color="#7DD7FF"
-                  />
-                  <Text style={s.stopLossTitle}>止損設定</Text>
-                </View>
-                <Pressable
-                  style={s.stopLossClose}
-                  onPress={() => setStopLossOpen(false)}
-                >
-                  <MaterialIcons name="close" size={18} color="#DDE8F0" />
-                </Pressable>
-              </View>
-              <View style={s.stopLossRow}>
-                <Text style={s.stopLossLabel}>目前餘額</Text>
-                <Text style={s.stopLossBalance}>
-                  {currentBalance === null
-                    ? "—"
-                    : currentBalance.toLocaleString(undefined, {
-                        maximumFractionDigits: 2,
-                      })}
-                </Text>
-              </View>
-              <View style={s.stopLossPrincipalRow}>
-                <Text style={s.stopLossLabel}>本金</Text>
-                <TextInput
-                  value={stopLossPrincipal}
-                  onChangeText={setStopLossPrincipal}
-                  keyboardType="decimal-pad"
-                  placeholder="輸入本金"
-                  placeholderTextColor="#6D8292"
-                  style={s.stopLossInput}
-                />
-              </View>
-              <Pressable
-                style={({ pressed }: any) => [
-                  s.useBalanceBtn,
-                  pressed && s.stopLossMiniBtnPressed,
-                ]}
-                onPress={useCurrentBalanceAsPrincipal}
-              >
-                <Text style={s.useBalanceBtnText}>使用目前餘額</Text>
-              </Pressable>
-              <View style={s.stopLossPercentRow}>
-                <Text style={s.stopLossLabel}>止損比例</Text>
-                <View style={s.stopLossStepper}>
-                  <Pressable
-                    style={s.stepBtn}
-                    onPress={() =>
-                      setStopLossPercent((v) => Math.max(5, v - 5))
-                    }
-                  >
-                    <Text style={s.stepBtnText}>−</Text>
-                  </Pressable>
-                  <Text style={s.stopLossPercent}>{stopLossPercent}%</Text>
-                  <Pressable
-                    style={s.stepBtn}
-                    onPress={() =>
-                      setStopLossPercent((v) => Math.min(90, v + 5))
-                    }
-                  >
-                    <Text style={s.stepBtnText}>＋</Text>
-                  </Pressable>
-                </View>
-              </View>
-              <View style={s.stopLossThresholdRow}>
-                <Text style={s.stopLossLabel}>警戒線</Text>
-                <Text style={s.stopLossThreshold}>
-                  {stopLossThreshold > 0
-                    ? stopLossThreshold.toLocaleString(undefined, {
-                        maximumFractionDigits: 2,
-                      })
-                    : "—"}
-                </Text>
-              </View>
-              <Pressable
-                style={({ pressed }: any) => [
-                  s.stopLossEnableBtn,
-                  pressed && { opacity: 0.78 },
-                ]}
-                onPress={enableStopLoss}
-              >
-                <Text style={s.stopLossEnableText}>
-                  {stopLossEnabled ? "更新提醒" : "開啟提醒"}
-                </Text>
-              </Pressable>
-            </View>
-          </View>
-        </Modal>
+        {stopLossDialog}
 
         <Modal
           visible={stopLossAlertOpen}

@@ -795,6 +795,12 @@ async function startServer() {
       fallthrough: true,
     }),
   );
+  app.get("/", (req, res, next) => {
+    if (req.query.scarabFloating !== "1") return next();
+    res.set("Content-Security-Policy", "frame-ancestors https://scarabheart2.onrender.com https://tz6868.com https://*.tz6868.com https://gsa.ofalive99.net https://gsb.ofalive99.net");
+    res.set("Cache-Control", "no-store");
+    res.sendFile(path.join(staticDir, "index.html"));
+  });
   app.use(express.static(staticDir));
   app.get("*", (req, res, next) => {
     if (req.path.startsWith("/api/")) return next();
