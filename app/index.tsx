@@ -7434,24 +7434,31 @@ export default function HomeScreen() {
     const expanded = !embeddedTool && stopLossOpen;
     const panel = document.getElementById(embeddedTool ? "scarab-original-mt-tool" : "scarab-original-mt-panel");
     if (!panel) return;
-    let lastHeight = 0;
+    let lastGeometry = "";
+    const header = document.getElementById(embeddedTool ? "scarab-original-tool-header" : "scarab-original-main-header");
     const report = () => {
       const paintedHeight = Math.ceil(panel.getBoundingClientRect().height);
       if (paintedHeight <= 0) return;
       const height = expanded ? Math.max(paintedHeight, 510) : paintedHeight;
-      if (height === lastHeight) return;
-      lastHeight = height;
-      postToFloatingParent({type:"scarab-mt-original-size",height});
+      const rect = header?.getBoundingClientRect();
+      const handle = rect && rect.width > 0 && rect.height > 0
+        ? {x:rect.left,y:rect.top,width:Math.max(0,rect.width-4),height:rect.height}
+        : undefined;
+      const geometry = JSON.stringify({height,handle});
+      if (geometry === lastGeometry) return;
+      lastGeometry = geometry;
+      postToFloatingParent({type:"scarab-mt-original-size",height,handle});
     };
     const onMessage = (event: MessageEvent) => {
       if (event.origin !== floatingParentOrigin() || event.source !== window.parent ||
           event.data?.type !== "scarab-mt-original-measure") return;
-      lastHeight = 0;
+      lastGeometry = "";
       report();
     };
     const frame = requestAnimationFrame(report);
     const observer = typeof ResizeObserver === "function" ? new ResizeObserver(report) : null;
     observer?.observe(panel);
+    if (header) observer?.observe(header);
     window.addEventListener("resize", report);
     window.addEventListener("message", onMessage);
     return () => {
