@@ -19,7 +19,7 @@
     // Keep OFA compatibility and apply the same verified 32-hex wire format and 429 protection to TZ (.com/.cc).
     const isOFA=url.origin==='https://www.ofa1188.net';
     const isTZ=/^https:\/\/www\.tz6868\.(?:cc|com)$/.test(url.origin);
-    if(!(isOFA||isTZ)||url.pathname!=='/api/v1/login'||String(init?.method||'GET').toUpperCase()!=='POST'||typeof init?.body!=='string')return originalFetch(input,init);
+    if(!(isOFA||isTZ)||!/^\/api\/v[12]\/login$/.test(url.pathname)||String(init?.method||'GET').toUpperCase()!=='POST'||typeof init?.body!=='string')return originalFetch(input,init);
     const bucket=isTZ?'tz':'ofa';
     if(Date.now()<retryAt[bucket]){
       const err=new Error('平台暫時限制登入次數，請於 '+Math.ceil((retryAt[bucket]-Date.now())/1000)+' 秒後重試');
