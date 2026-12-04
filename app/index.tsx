@@ -10194,6 +10194,18 @@ export default function HomeScreen() {
                     <MaterialIcons name="help-outline" size={desktop ? 16 : 14} color="#fff" />
                     <Text style={[s.headerBtnText, !desktop && s.headerBtnTextMobile]}>說明</Text>
                   </Pressable>
+                  {gameViewPlatform === "DG" ? (
+                    <Pressable
+                      style={[s.headerBtn, !desktop && s.headerBtnMobile]}
+                      accessibilityRole="button"
+                      onPress={() => setFloatingOpen((open) => !open)}
+                    >
+                      <MaterialIcons name="dashboard" size={desktop ? 16 : 14} color="#fff" />
+                      <Text style={[s.headerBtnText, !desktop && s.headerBtnTextMobile]}>
+                        多桌輔助
+                      </Text>
+                    </Pressable>
+                  ) : null}
                   <Pressable
                     style={[s.headerBtn, !desktop && s.headerBtnMobile]}
                     onPress={closeGameView}
@@ -10221,7 +10233,11 @@ export default function HomeScreen() {
                       pointerEvents: "auto",
                       zIndex: 1,
                     }}
-                    allow="clipboard-read; clipboard-write; fullscreen"
+                    allow={
+                      gameViewPlatform === "DG"
+                        ? "clipboard-read; clipboard-write; fullscreen 'none'"
+                        : "clipboard-read; clipboard-write; fullscreen"
+                    }
                   />
                 ) : gameViewPlatform === "MV" && Platform.OS === "web" ? null : (
                   <View style={s.nativeMtFallback}>
