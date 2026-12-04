@@ -5,6 +5,7 @@ import android.os.Bundle;
 import android.graphics.Color;
 import android.net.Uri;
 import android.webkit.*;
+import android.webkit.CookieManager;
 import android.view.*;
 import android.widget.FrameLayout;
 import org.json.*;
