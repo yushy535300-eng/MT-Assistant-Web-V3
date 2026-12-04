@@ -3919,8 +3919,7 @@ function isPhoneWebClient(width: number) {
 
 const FLOATING_PARENT_ORIGIN = "https://scarabheart2.onrender.com";
 function isDgFloatingOrigin(origin: string | null): boolean {
-  return origin === "https://new-dd-cn.ahsy114.com" ||
-    origin === "https://new-dd-cn.20299999.com" ||
+  return /^https:\/\/new-dd(?:-[a-z0-9]+)*\.(?:ahsy114\.com|20299999\.com|dingdangmail\.com|ywjxi\.com)$/i.test(origin ?? "") ||
     /^https:\/\/[a-z0-9-]+-dd-cn\.dingdangmail\.com$/i.test(origin ?? "");
 }
 function floatingParentOrigin() {

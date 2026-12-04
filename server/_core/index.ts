@@ -797,7 +797,11 @@ async function startServer() {
   );
   app.get("/", (req, res, next) => {
     if (req.query.scarabFloating !== "1") return next();
-    res.set("Content-Security-Policy", "frame-ancestors https://scarabheart2.onrender.com https://tz6868.com https://*.tz6868.com https://gsa.ofalive99.net https://gsb.ofalive99.net https://new-dd-cn.ahsy114.com https://new-dd-cn.20299999.com https://*.dingdangmail.com");
+    const requestedHost = typeof req.query.scarabHost === "string" ? req.query.scarabHost : "";
+    const dgHost = /^https:\/\/new-dd(?:-[a-z0-9]+)*\.(?:ahsy114\.com|20299999\.com|dingdangmail\.com|ywjxi\.com)$/i.test(requestedHost) ||
+      /^https:\/\/[a-z0-9-]+-dd-cn\.dingdangmail\.com$/i.test(requestedHost);
+    const origins = "https://scarabheart2.onrender.com https://tz6868.com https://*.tz6868.com https://gsa.ofalive99.net https://gsb.ofalive99.net";
+    res.set("Content-Security-Policy", "frame-ancestors " + origins + (dgHost ? " " + requestedHost : ""));
     res.set("Cache-Control", "no-store");
     res.sendFile(path.join(staticDir, "index.html"));
   });
