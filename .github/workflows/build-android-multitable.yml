@@ -18,7 +18,11 @@ jobs:
         with:
           gradle-version: '8.9'
       - name: Install Android SDK packages
-        run: sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
+        run: |
+          if [[ ! -f "$ANDROID_HOME/platforms/android-35/android.jar" || ! -x "$ANDROID_HOME/build-tools/35.0.0/apksigner" ]]; then
+            sdkmanager="$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager -print -quit)"
+            "$sdkmanager" 'platforms;android-35' 'build-tools;35.0.0'
+          fi
       - name: Build and verify test APK
         run: |
           gradle -p android-tz-wrapper --no-daemon assembleDebug
