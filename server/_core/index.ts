@@ -797,7 +797,7 @@ async function startServer() {
   );
   app.get("/", (req, res, next) => {
     if (req.query.scarabFloating !== "1") return next();
-    res.set("Content-Security-Policy", "frame-ancestors https://scarabheart2.onrender.com https://tz6868.com https://*.tz6868.com https://gsa.ofalive99.net https://gsb.ofalive99.net");
+    res.set("Content-Security-Policy", "frame-ancestors https://scarabheart2.onrender.com https://tz6868.com https://*.tz6868.com https://gsa.ofalive99.net https://gsb.ofalive99.net https://new-dd-cn.ahsy114.com https://new-dd-cn.20299999.com https://*.dingdangmail.com");
     res.set("Cache-Control", "no-store");
     res.sendFile(path.join(staticDir, "index.html"));
   });

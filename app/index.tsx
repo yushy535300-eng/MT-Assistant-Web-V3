@@ -3918,9 +3918,14 @@ function isPhoneWebClient(width: number) {
 }
 
 const FLOATING_PARENT_ORIGIN = "https://scarabheart2.onrender.com";
+function isDgFloatingOrigin(origin: string | null): boolean {
+  return origin === "https://new-dd-cn.ahsy114.com" ||
+    origin === "https://new-dd-cn.20299999.com" ||
+    /^https:\/\/[a-z0-9-]+-dd-cn\.dingdangmail\.com$/i.test(origin ?? "");
+}
 function floatingParentOrigin() {
   const host = new URLSearchParams(window.location.search).get("scarabHost");
-  return host && /^https:\/\/gs[ab]\.ofalive99\.net$/i.test(host) ? host : FLOATING_PARENT_ORIGIN;
+  return host && (/^https:\/\/gs[ab]\.ofalive99\.net$/i.test(host) || isDgFloatingOrigin(host)) ? host : FLOATING_PARENT_ORIGIN;
 }
 function postToFloatingParent(message: object) {
   window.parent.postMessage(message, floatingParentOrigin());
@@ -4154,6 +4159,7 @@ export default function HomeScreen() {
         new URLSearchParams(window.location.search).get("scarabFloating") !== "1") return;
     const tool = new URLSearchParams(window.location.search).get("scarabTool");
     const independent = tool === "cards" || tool === "parity" ? tool : null;
+    if (isDgFloatingOrigin(floatingParentOrigin())) setActivePlatform("DG");
     setEmbeddedTool(independent);
     setEmbeddedFloating(true);
     setFloatingOpen(!independent);
@@ -4266,7 +4272,7 @@ export default function HomeScreen() {
     activePlatform === "DG"
       ? dgTables.length
         ? dgTables
-        : dgPlaceholderTables
+        : embeddedFloating ? [] : dgPlaceholderTables
       : activePlatform === "MV"
         ? mvLiveRooms
         : activePlatform === "SA"
@@ -4504,6 +4510,9 @@ export default function HomeScreen() {
       : assistTableId;
 
   const liveV38 = useMemo(() => {
+    if (embeddedFloating && activePlatform === "DG") {
+      return assistTable ? v38ByTable[assistTable.apiId] : undefined;
+    }
     if (activePlatform !== "MT" && assistTable) {
       return parseDgV38Poker(assistTable as DgTableData) || undefined;
     }
@@ -4521,6 +4530,7 @@ export default function HomeScreen() {
     assistGameTable,
     assistGameSourceId,
     v38ByTable,
+    embeddedFloating,
   ]);
 
   const latest = assistGameTable?.results.at(-1);
@@ -7217,7 +7227,7 @@ export default function HomeScreen() {
   // Reuse the existing four-formula / parity tools with DG/SA live poker fields.
   // This only updates when the actual dealt cards change, not on every countdown packet.
   useEffect(() => {
-    if (activePlatform !== "DG" && activePlatform !== "SA" && activePlatform !== "MV") return;
+    if (embeddedFloating || (activePlatform !== "DG" && activePlatform !== "SA" && activePlatform !== "MV")) return;
     const pokerTables =
       activePlatform === "DG"
         ? dgTables
@@ -7266,7 +7276,7 @@ export default function HomeScreen() {
       v38ByTableRef.current = nextMap;
       setV38ByTable(nextMap);
     }
-  }, [activePlatform, dgTables, saTables, mvLiveRooms]);
+  }, [embeddedFloating, activePlatform, dgTables, saTables, mvLiveRooms]);
 
   useEffect(() => {
     const exists = assistPool.some((t) => tableMatchesAssistId(t, assistTableId));
@@ -7380,18 +7390,23 @@ export default function HomeScreen() {
   };
   useEffect(() => {
     if (!embeddedFloating) return;
+    const parentOrigin = floatingParentOrigin();
+    const dg = isDgFloatingOrigin(parentOrigin);
     const receive = (event: MessageEvent) => {
-      if (event.origin !== floatingParentOrigin() || event.source !== window.parent ||
-          event.data?.type !== "scarab-mt-live" || !Array.isArray(event.data.snapshot?.tables)) return;
+      if (event.origin !== parentOrigin || event.source !== window.parent ||
+          event.data?.type !== (dg ? "scarab-dg-live" : "scarab-mt-live") ||
+          !Array.isArray(event.data.snapshot?.tables)) return;
       const snapshot = event.data.snapshot;
       const next: TableData[] = [];
       const cards: Record<string, V38PokerState> = {};
       for (const item of snapshot.tables.slice(0, 100)) {
-        if (typeof item?.id !== "string" || !/^(BAG|BAV|SBG)[A-Z0-9_]{1,23}$/.test(item.id)) continue;
+        if (typeof item?.id !== "string" ||
+            !(dg ? /^[A-Z]{1,4}\d{1,5}$/ : /^(BAG|BAV|SBG)[A-Z0-9_]{1,23}$/).test(item.id)) continue;
         const road: Result[] = Array.isArray(item.road)
           ? item.road.slice(-200).filter((x: unknown) => x === "莊" || x === "閒" || x === "和") : [];
         const round = Number.isFinite(item.round) ? Math.max(0, Math.trunc(item.round)) : 0;
-        const shoe = typeof item.shoe === "string" ? item.shoe.slice(0, 30) : "—";
+        const shoe = typeof item.shoe === "string" ? item.shoe.slice(0, 30)
+          : dg && Number.isSafeInteger(item.shoe) ? String(item.shoe) : "—";
         const countdown = Number.isFinite(item.deadline) && item.deadline > 0
           ? Math.min(120, Math.max(0, Math.ceil((item.deadline - Date.now()) / 1000))) : undefined;
         next.push({
@@ -7399,6 +7414,20 @@ export default function HomeScreen() {
           players:"—",shoe,round,countdown,countdownUpdatedAt:Date.now(),live:true,results:road,trend:"",
           banker:road.filter(x=>x==="莊").length,player:road.filter(x=>x==="閒").length,tie:road.filter(x=>x==="和").length
         });
+        if (dg) {
+          const hand = item.hand;
+          const safe = (faces: unknown): faces is string[] => Array.isArray(faces) &&
+            faces.length <= 3 && faces.every(face => typeof face === "string" && /^(?:[2-9]|10|[AJQK])$/.test(face));
+          const row = next[next.length - 1];
+          if (hand && String(hand.shoe) === shoe && Number.isSafeInteger(hand.round) &&
+              hand.round > 0 && hand.round <= round && safe(hand.player) && safe(hand.banker)) {
+            row.poker = JSON.stringify({player: hand.player.join("-"), banker: hand.banker.join("-")});
+            // The table may already be accepting bets for the next hand.
+            const poker = parseDgV38Poker(row as DgTableData);
+            if (poker) cards[item.id] = {...poker, round: hand.round};
+          }
+          continue;
+        }
         const hand = Array.isArray(item.cards) ? item.cards.slice(0, 6)
           .map((value: unknown) => Number.isInteger(value) && Number(value) >= 1 && Number(value) <= 52 ? Number(value) : 0) : [];
         if (hand.some(Boolean)) {
@@ -7406,9 +7435,14 @@ export default function HomeScreen() {
           if (result) cards[item.id] = result;
         }
       }
-      liveTablesRef.current = next;
-      setMtTables(next);
-      setMtSnapshotReady(true);
+      if (dg) {
+        setDgTables(next as DgTableData[]);
+        setDgConnected(next.length > 0);
+      } else {
+        liveTablesRef.current = next;
+        setMtTables(next);
+        setMtSnapshotReady(true);
+      }
       setV38ByTable(cards);
       setAssistTableId(current => {
         const preferred = embeddedTool && next.some(table => table.id === event.data.selectedTable)
@@ -7416,7 +7450,13 @@ export default function HomeScreen() {
         return next.some(table => table.id === preferred) ? preferred : next[0]?.id || "";
       });
       const report = snapshot.pnl;
-      setTodayPnl(report?.day === mtTodayReportDay() && Number.isFinite(report?.value) ? report.value : null);
+      if (dg) {
+        const day = new Date(Date.now() + 8 * 3600000).toISOString().slice(0, 10);
+        setDgTodayPnl(report?.day === day && Number.isFinite(report?.value)
+          ? {day, value: report.value, updatedAt: Date.now()} : null);
+      } else {
+        setTodayPnl(report?.day === mtTodayReportDay() && Number.isFinite(report?.value) ? report.value : null);
+      }
     };
     window.addEventListener("message", receive);
     postToFloatingParent({type:"scarab-mt-original-ready"});
