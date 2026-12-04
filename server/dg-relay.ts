@@ -1,3 +1,4 @@
+import { updateDgHand } from "../lib/dg-hand-snapshot";
 import tls, { type TLSSocket } from "node:tls";
 import { createCipheriv, createHash, randomBytes } from "node:crypto";
 import { DG_PNL_REPORT_LIST, dgReportDay, isDgPnlReply, parseDgDailyPnl, type DgDailyPnl } from "../lib/dg-report";
@@ -26,6 +27,8 @@ export type DgTableSnapshot = {
   lastUpdated?: number;
   lastResultKey?: string;
   poker?: string;
+  pokerRound?: number;
+  pokerShoe?: string;
 };
 
 type RelayStatus = "idle" | "connecting" | "connected" | "error" | "closed";
@@ -937,13 +940,15 @@ export class DgRelay {
         const apiId = fms || prev?.apiId || `DG${tableId}`;
         const shoeNum = raw.shoeId != null ? n(raw.shoeId) : undefined;
         const roundNum = raw.playId != null ? n(raw.playId) : undefined;
+        const shoe = shoeNum != null && shoeNum > 0 ? String(shoeNum) : (prev?.shoe ?? "—");
+        const round = roundNum ?? prev?.round ?? 0;
         const next: DgTableSnapshot = {
           id: apiId, apiId, game: "百家樂", name: String(dealer?.name ?? prev?.name ?? "—"), players: raw.onlineCount != null ? String(n(raw.onlineCount)) : (prev?.players ?? "—"),
           countdown: raw.countDown != null ? n(raw.countDown) : prev?.countdown, countdownUpdatedAt: raw.countDown != null ? Date.now() : prev?.countdownUpdatedAt,
-          roomId: String(raw.tableName ?? prev?.roomId ?? "—"), tableBadge: String(tableId), shoe: shoeNum != null && shoeNum > 0 ? String(shoeNum) : (prev?.shoe ?? "—"),
-          round: roundNum ?? prev?.round ?? 0, ...counts, results, trend: prev?.trend ?? "", live: true, dealerPhoto, streamUrl: prev?.streamUrl,
+          roomId: String(raw.tableName ?? prev?.roomId ?? "—"), tableBadge: String(tableId), shoe,
+          round, ...counts, results, trend: prev?.trend ?? "", live: true, dealerPhoto, streamUrl: prev?.streamUrl,
           lastUpdated: Date.now(), lastResultKey: results.length ? `${shoeNum ?? prev?.shoe ?? "—"}:${roundNum ?? prev?.round ?? 0}:${results.length}:${results.at(-1)}` : prev?.lastResultKey,
-          poker: raw.poker != null ? String(raw.poker) : prev?.poker,
+          ...updateDgHand(raw.poker, shoe, round, prev),
         };
         this.map.set(tableId, next);
         if (!prev) this.pendingRoads.delete(tableId);

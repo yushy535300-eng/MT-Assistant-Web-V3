@@ -1,3 +1,4 @@
+import { updateDgHand } from "./dg-hand-snapshot";
 import { dgReportDay, type DgDailyPnl } from "./dg-report";
 export type DgRoadResult = "莊" | "閒" | "和";
 
@@ -24,6 +25,8 @@ export type DgTableData = {
   lastUpdated?: number;
   lastResultKey?: string;
   poker?: string;
+  pokerRound?: number;
+  pokerShoe?: string;
 };
 
 type DgStatus = "idle" | "loading" | "connecting" | "connected" | "error" | "closed";
@@ -166,7 +169,7 @@ function normalizeTable(raw: any, previous: DgTableData | undefined, gameUrl: st
     streamUrl: previous?.streamUrl,
     lastUpdated: Date.now(),
     lastResultKey: resultKey,
-    poker: raw?.poker != null ? String(raw.poker) : previous?.poker,
+    ...updateDgHand(raw?.poker, shoe, round, previous),
   };
 }
 

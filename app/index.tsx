@@ -290,6 +290,8 @@ type TableData = {
   lastUpdated?: number;
   lastResultKey?: string;
   poker?: string;
+  pokerRound?: number;
+  pokerShoe?: string;
   category?: string;
 };
 
@@ -3816,6 +3818,8 @@ function vendorRowUnchanged(a?: TableData, b?: TableData) {
     a.apiId === b.apiId &&
     a.round === b.round &&
     a.poker === b.poker &&
+    a.pokerRound === b.pokerRound &&
+    a.pokerShoe === b.pokerShoe &&
     a.countdown === b.countdown &&
     a.name === b.name &&
     a.roomId === b.roomId &&
@@ -3889,8 +3893,8 @@ function parseDgV38Poker(table: DgTableData): V38PokerState | null {
     const { formulas, recommendation } = v38RawFormulas(banker, player);
     return {
       tableId: table.apiId,
-      shoe: table.shoe,
-      round: table.round,
+      shoe: table.pokerShoe ?? table.shoe,
+      round: table.pokerRound ?? table.round,
       result,
       player,
       banker,
