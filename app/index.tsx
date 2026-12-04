@@ -290,8 +290,6 @@ type TableData = {
   lastUpdated?: number;
   lastResultKey?: string;
   poker?: string;
-  pokerRound?: number;
-  pokerShoe?: string;
   category?: string;
 };
 
@@ -3818,8 +3816,6 @@ function vendorRowUnchanged(a?: TableData, b?: TableData) {
     a.apiId === b.apiId &&
     a.round === b.round &&
     a.poker === b.poker &&
-    a.pokerRound === b.pokerRound &&
-    a.pokerShoe === b.pokerShoe &&
     a.countdown === b.countdown &&
     a.name === b.name &&
     a.roomId === b.roomId &&
@@ -3893,8 +3889,8 @@ function parseDgV38Poker(table: DgTableData): V38PokerState | null {
     const { formulas, recommendation } = v38RawFormulas(banker, player);
     return {
       tableId: table.apiId,
-      shoe: table.pokerShoe ?? table.shoe,
-      round: table.pokerRound ?? table.round,
+      shoe: table.shoe,
+      round: table.round,
       result,
       player,
       banker,
@@ -10194,18 +10190,6 @@ export default function HomeScreen() {
                     <MaterialIcons name="help-outline" size={desktop ? 16 : 14} color="#fff" />
                     <Text style={[s.headerBtnText, !desktop && s.headerBtnTextMobile]}>說明</Text>
                   </Pressable>
-                  {gameViewPlatform === "DG" ? (
-                    <Pressable
-                      style={[s.headerBtn, !desktop && s.headerBtnMobile]}
-                      accessibilityRole="button"
-                      onPress={() => setFloatingOpen((open) => !open)}
-                    >
-                      <MaterialIcons name="dashboard" size={desktop ? 16 : 14} color="#fff" />
-                      <Text style={[s.headerBtnText, !desktop && s.headerBtnTextMobile]}>
-                        多桌輔助
-                      </Text>
-                    </Pressable>
-                  ) : null}
                   <Pressable
                     style={[s.headerBtn, !desktop && s.headerBtnMobile]}
                     onPress={closeGameView}
@@ -10233,11 +10217,7 @@ export default function HomeScreen() {
                       pointerEvents: "auto",
                       zIndex: 1,
                     }}
-                    allow={
-                      gameViewPlatform === "DG"
-                        ? "clipboard-read; clipboard-write; fullscreen 'none'"
-                        : "clipboard-read; clipboard-write; fullscreen"
-                    }
+                    allow="clipboard-read; clipboard-write; fullscreen"
                   />
                 ) : gameViewPlatform === "MV" && Platform.OS === "web" ? null : (
                   <View style={s.nativeMtFallback}>
