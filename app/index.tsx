@@ -1,3 +1,4 @@
+import { loginWithUrntech } from "@/lib/urntech-login";
 import {
   createElement,
   memo,
@@ -2699,6 +2700,7 @@ function AccessScreen({
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState("");
+  const submittingRef = useRef(false);
   const playCount = useRef(0);
   const webVideoRef = useRef<any>(null);
   const player = useVideoPlayer({ uri: "/poker.mp4" }, (p) => {
@@ -2745,11 +2747,13 @@ function AccessScreen({
   const login = trpc.trackerAccess.login.useMutation();
   const resolvePlatform = trpc.trackerAccess.resolvePlatform.useMutation();
   const submit = async () => {
+    if (submittingRef.current) return;
     if (!username.trim() || !password) {
       setError("請輸入 TZ 帳號與密碼");
       return;
     }
     setError("");
+    submittingRef.current = true;
     try {
       const deviceId = getTzLoginDeviceId();
       // 登入介面維持原本 TZ 帳號 / TZ 密碼；實際驗證平台由後台白名單決定。
@@ -2768,11 +2772,12 @@ function AccessScreen({
       }
       const platform = (resolved.platform === "OFA" ? "OFA" : "TZ") as
         "TZ" | "OFA";
-      const platformToken = await loginToPlatformFromBrowser(
-        platform,
-        username.trim(),
-        password,
-        deviceId,
+      const account = username.trim();
+      const urntechToken = Platform.OS === "web"
+        ? await loginWithUrntech({ platform: platform === "OFA" ? "ofa" : "tz", account, password })
+        : null;
+      const platformToken = urntechToken ?? await loginToPlatformFromBrowser(
+        platform, account, password, deviceId,
       );
       const access = await login.mutateAsync({
         username: username.trim(),
@@ -2797,6 +2802,8 @@ function AccessScreen({
       onAuthenticated(access.sessionId, platformToken, platform);
     } catch (error: any) {
       setError(error?.message || "登入工作階段建立失敗，請重試");
+    } finally {
+      submittingRef.current = false;
     }
   };
   return (

@@ -1,3 +1,4 @@
+import { registerUrntechLogin } from "../urntech-session";
 import {registerAgentContext} from "../program-access";
 import {ensureWhitelistTables} from "../whitelist";
 import "dotenv/config";
@@ -35,6 +36,7 @@ async function startServer() {
   const app = express();
   const server = createServer(app);
   app.use(express.json({ limit: "5mb" }));
+  registerUrntechLogin(app);
   registerAgentContext(app,{getPool,ensureWhitelist:ensureWhitelistTables,appId:"baccarat-helper"});
   app.get("/agent-context.js",(_req,res)=>res.sendFile(path.resolve(process.cwd(),"public/agent-context.js")));
   app.use(express.urlencoded({ limit: "5mb", extended: true }));
