@@ -53,10 +53,10 @@ async function startServer() {
     const secret=process.env.NEXUS_SSO_SECRET_MT;
     if(req.get("origin")!=="https://mt-assistant-web-v3.onrender.com"||!ticket||!secret)return res.status(403).json({error:"天眼授權無效"});
     try{const r=await fetch("https://verification-service-200w.onrender.com/api/nexus/sso/redeem",{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+secret},body:JSON.stringify({app:"mt",ticket}),signal:AbortSignal.timeout(12000)});
-    if(!r.ok)return res.status(403).json({error:"天眼授權已失效"});const x=await r.json() as {username:string;platform:string;token:string};
+    if(!r.ok)return res.status(403).json({error:"天眼授權已失效"});const x=await r.json() as {username:string;platform:string;token:string;feedKey?:string};
     if(x.platform!=="TZ"||!x.username||!x.token)return res.status(403).json({error:"會員驗證失敗"});
     const username=x.username.trim().toLowerCase();const access=await authorizeNexusMember(username,"TZ");if(!access.allowed)return res.status(403).json({error:"會員未授權"});
-    const sessionId=randomUUID();await saveTrackerSession({sessionId,platform:"TZ",username});res.json({sessionId,platform:"TZ",platformToken:x.token});
+    const sessionId=randomUUID();await saveTrackerSession({sessionId,platform:"TZ",username});res.json({sessionId,platform:"TZ",platformToken:x.token,feedKey:x.feedKey});
     }catch{return res.status(503).json({error:"天眼連線暫時失敗"});}
   });
 
