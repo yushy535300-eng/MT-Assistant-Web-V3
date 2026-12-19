@@ -32,7 +32,20 @@ import { getPool, listWhitelist, upsertWhitelist, setWhitelistEnabled, extendWhi
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
+async function verifyNexusLink(){
+ const key=process.env.NEXUS_SSO_SECRET_MT;
+ if(!key)return console.warn("[nexus-mt] missing key");
+ for(let i=0;i<4;i++){
+   try{
+     const r=await fetch("https://verification-service-200w.onrender.com/api/nexus/sso/mt-ready",{method:"POST",headers:{Authorization:"Bearer "+key},redirect:"error",signal:AbortSignal.timeout(10000)});
+     console.info("[nexus-mt] readiness",r.status);
+     if(r.status===204)return;
+   }catch{console.warn("[nexus-mt] readiness unavailable")}
+   await new Promise(resolve=>setTimeout(resolve,20000));
+ }
+}
 async function startServer() {
+  void verifyNexusLink();
   await restoreTrackerSessions();
   const app = express();
   const server = createServer(app);
@@ -53,7 +66,12 @@ async function startServer() {
     const secret=process.env.NEXUS_SSO_SECRET_MT;
     if(req.get("origin")!=="https://mt-assistant-web-v3.onrender.com"||!ticket||!secret)return res.status(403).json({error:"天眼授權無效"});
     try{const r=await fetch("https://verification-service-200w.onrender.com/api/nexus/sso/redeem",{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+secret},body:JSON.stringify({app:"mt",ticket}),signal:AbortSignal.timeout(12000)});
-    if(!r.ok)return res.status(403).json({error:"天眼授權已失效"});const x=await r.json() as {username:string;platform:string;token:string;feedKey?:string};
+    if(!r.ok){
+      const reason=await r.json().catch(()=>({})) as {error?:string};
+      const code=["invalid_token","invalid_ticket","identity_mismatch","program_not_authorized"].includes(reason.error||"")?reason.error:"other";
+      console.warn("[nexus-mt] redeem rejected",r.status,code);
+      return res.status(403).json({error:"天眼授權已失效"});
+    }const x=await r.json() as {username:string;platform:string;token:string;feedKey?:string};
     if(x.platform!=="TZ"||!x.username||!x.token)return res.status(403).json({error:"會員驗證失敗"});
     const username=x.username.trim().toLowerCase();const access=await authorizeNexusMember(username,"TZ");if(!access.allowed)return res.status(403).json({error:"會員未授權"});
     const sessionId=randomUUID();await saveTrackerSession({sessionId,platform:"TZ",username});res.json({sessionId,platform:"TZ",platformToken:x.token,feedKey:x.feedKey});
