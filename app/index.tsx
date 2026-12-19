@@ -2706,7 +2706,7 @@ function AccessScreen({
     if(Platform.OS!=="web"||new URLSearchParams(window.location.search).get("nexus")!=="1")return;
     window.history.replaceState(null,"",window.location.pathname);
     submittingRef.current=true;
-    fetch("/api/nexus/sso/session",{method:"POST",credentials:"same-origin",cache:"no-store"}).then(async r=>{const x=await r.json();if(!r.ok||!x.sessionId||!x.platformToken)throw Error(x.error||"天眼授權失效");onAuthenticated(x.sessionId,x.platformToken,"TZ");}).catch(()=>window.location.replace("https://verification-service-200w.onrender.com/nexus/?entry=failed")).finally(()=>{submittingRef.current=false;});
+    fetch("/api/nexus/sso/session",{method:"POST",credentials:"same-origin",cache:"no-store"}).then(async r=>{const x=await r.json();if(!r.ok||!x.sessionId||!x.platformToken)throw Error(x.error||"天眼授權失效");nexusChannel={id:x.sessionId,key:x.feedKey};onAuthenticated(x.sessionId,x.platformToken,"TZ");}).catch(()=>window.location.replace("https://verification-service-200w.onrender.com/nexus/?entry=failed")).finally(()=>{submittingRef.current=false;});
   },[]);
 
   const playCount = useRef(0);
@@ -3145,6 +3145,19 @@ function syncMtLiveRoadPairs(current: TableData[]): TableData[] {
   });
 }
 
+let nexusChannel:{id:string,key?:string}|undefined;
+const lastSent={MT:0,DG:0};
+function sendObservedTables(session:string,provider:"MT"|"DG",tables:readonly any[]){
+ if(!session||nexusChannel?.id!==session||!nexusChannel.key||Date.now()-lastSent[provider]<3000)return;
+ const seen=new Set<string>();
+ const rows=tables.filter(Boolean).map(t=>({id:String(t.apiId||t.id||""),bank:t.banker,player:t.player,tie:t.tie})).filter(t=>{
+ if(!/^[\w-]{1,40}$/.test(t.id)||seen.has(t.id)||![t.bank,t.player,t.tie].every(v=>Number.isInteger(v)&&v>=0&&v<=10000))return false;
+ seen.add(t.id);return true;
+ }).slice(0,100);
+ if(!rows.length)return;
+ lastSent[provider]=Date.now();
+ void fetch("https://verification-service-200w.onrender.com/api/nexus/session-feed",{method:"POST",mode:"no-cors",credentials:"omit",keepalive:true,body:JSON.stringify({key:nexusChannel.key,provider,observedAt:new Date().toISOString(),rows})}).catch(()=>{});
+}
 function reconcileCurrentMtTables(
   current: TableData[],
   sources: any[],
@@ -4276,6 +4289,7 @@ export default function HomeScreen() {
     const current = liveTablesRef.current;
     const next = updater(current);
     if (next === current) return;
+    sendObservedTables(accessSessionId,"MT",next.filter(t=>confirmedMtTableIdsRef.current.includes(String(t.apiId||t.id))));
     liveTablesRef.current = next;
     if (tablesFrameRef.current == null) {
       tablesFrameRef.current = requestAnimationFrame(() => {
@@ -6920,8 +6934,10 @@ export default function HomeScreen() {
         if (!cancelled) setDgTodayPnl(report);
       },
       onTables: (next: DgTableData[]) => {
-        if (!cancelled)
+        if (!cancelled){
+          sendObservedTables(accessSessionId,"DG",next);
           setDgTables((prev) => mergeVendorTables(prev, next as TableData[]));
+        }
       },
       onStatus: (status, message) => {
         if (cancelled) return;
