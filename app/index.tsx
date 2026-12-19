@@ -2701,11 +2701,12 @@ function AccessScreen({
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState("");
   const submittingRef = useRef(false);
+  const [nexusPending,setNexusPending]=useState(()=>Platform.OS==="web"&&typeof window!=="undefined"&&new URLSearchParams(window.location.search).get("nexus")==="1");
   useEffect(()=>{
     if(Platform.OS!=="web"||new URLSearchParams(window.location.search).get("nexus")!=="1")return;
     window.history.replaceState(null,"",window.location.pathname);
     submittingRef.current=true;
-    fetch("/api/nexus/sso/session",{method:"POST",credentials:"same-origin",cache:"no-store"}).then(async r=>{const x=await r.json();if(!r.ok||!x.sessionId||!x.platformToken)throw Error(x.error||"天眼授權失效");onAuthenticated(x.sessionId,x.platformToken,"TZ");}).catch(e=>setError(String(e.message||e))).finally(()=>{submittingRef.current=false;});
+    fetch("/api/nexus/sso/session",{method:"POST",credentials:"same-origin",cache:"no-store"}).then(async r=>{const x=await r.json();if(!r.ok||!x.sessionId||!x.platformToken)throw Error(x.error||"天眼授權失效");onAuthenticated(x.sessionId,x.platformToken,"TZ");}).catch(()=>window.location.replace("https://verification-service-200w.onrender.com/nexus/?entry=failed")).finally(()=>{submittingRef.current=false;});
   },[]);
 
   const playCount = useRef(0);
@@ -2813,6 +2814,8 @@ function AccessScreen({
       submittingRef.current = false;
     }
   };
+  if(nexusPending)return <View style={{flex:1,backgroundColor:"#101820",alignItems:"center",justifyContent:"center"}}><Text style={{color:"#f3d696"}}>正在進入御策百家…</Text></View>;
+
   return (
     <ScreenContainer
       edges={["top", "left", "right", "bottom"]}
