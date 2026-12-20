@@ -2706,7 +2706,7 @@ function AccessScreen({
     if(Platform.OS!=="web"||new URLSearchParams(window.location.search).get("nexus")!=="1")return;
     // Keep Nexus entry marker until authorization succeeds.
     submittingRef.current=true;
-    fetch("/api/nexus/sso/session",{method:"POST",credentials:"same-origin",cache:"no-store",signal:AbortSignal.timeout(15000)}).then(async r=>{const x=await r.json();if(!r.ok||!x.sessionId||!x.platformToken)throw Error(x.error||"天眼授權失效");nexusChannel={id:x.sessionId,key:x.feedKey};onAuthenticated(x.sessionId,x.platformToken,"TZ");}).catch(()=>window.location.replace("https://verification-service-200w.onrender.com/nexus/?entry=failed")).finally(()=>{submittingRef.current=false;});
+    fetch("/api/nexus/sso/session",{method:"POST",credentials:"same-origin",cache:"no-store",signal:AbortSignal.timeout(15000)}).then(async r=>{const x=await r.json();if(!r.ok||!x.sessionId||!x.platformToken)throw Error(x.error||"天眼授權失效");nexusChannel={id:x.sessionId,key:x.feedKey};onAuthenticated(x.sessionId,x.platformToken,"TZ");}).catch(()=>(window.location.origin==="https://mt.scarabheart.com"&&window.parent!==window?window.parent.postMessage({type:"nexus:failed"},"https://nexus.scarabheart.com"):window.location.replace("https://verification-service-200w.onrender.com/nexus/?entry=failed"))).finally(()=>{submittingRef.current=false;});
   },[]);
 
   const playCount = useRef(0);
@@ -9323,7 +9323,7 @@ export default function HomeScreen() {
   useEffect(()=>{
     if(Platform.OS!=="web"||!accessGranted||!accessSessionId||nexusChannel?.id!==accessSessionId||embeddedFloating)return;
     const a=document.createElement("a");a.href="https://verification-service-200w.onrender.com/nexus/";a.style.cssText="position:fixed;top:calc(env(safe-area-inset-top, 0px) + 62px);right:10px;z-index:9999;display:flex;align-items:center;gap:6px;padding:8px 12px;background:#fffaf0;color:#795b30;border:1px solid #d4b77d;border-radius:9px;font:600 12px system-ui;text-decoration:none";
-    const img=document.createElement("img");img.src="https://verification-service-200w.onrender.com/nexus/assets/nexus-n-mark.png";img.alt="";img.style.cssText="width:22px;height:22px;object-fit:contain";a.append(img,document.createTextNode("返回天眼 Nexus"));document.body.append(a);return ()=>a.remove();
+    const img=document.createElement("img");img.src="https://verification-service-200w.onrender.com/nexus/assets/nexus-n-mark.png";img.alt="";img.style.cssText="width:22px;height:22px;object-fit:contain";a.append(img,document.createTextNode("返回天眼 Nexus"));a.onclick=(event)=>{if(window.location.origin==="https://mt.scarabheart.com"&&window.parent!==window){event.preventDefault();window.parent.postMessage({type:"nexus:return"},"https://nexus.scarabheart.com");}};document.body.append(a);if(window.location.origin==="https://mt.scarabheart.com"&&window.parent!==window)requestAnimationFrame(()=>requestAnimationFrame(()=>window.parent.postMessage({type:"nexus:ready"},"https://nexus.scarabheart.com")));return ()=>a.remove();
   },[accessGranted,accessSessionId,embeddedFloating]);
   if (embeddedFloating) {
     return (
