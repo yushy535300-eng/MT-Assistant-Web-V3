@@ -9320,11 +9320,34 @@ export default function HomeScreen() {
         </Modal>
   );
 
+  const hasNexusReturn = Platform.OS === "web" && accessGranted && !!accessSessionId && nexusChannel?.id === accessSessionId && !embeddedFloating;
+  const nexusCompactHeader = hasNexusReturn && !desktop;
+  const returnToNexus = () => {
+    if (!hasNexusReturn) return;
+    if (window.location.origin === "https://mt.scarabheart.com" && window.parent !== window) {
+      window.parent.postMessage({type:"nexus:return"}, "https://nexus.scarabheart.com");
+    } else {
+      window.location.assign("https://verification-service-200w.onrender.com/nexus/");
+    }
+  };
+  const nexusReturnButton = () => hasNexusReturn ? (
+    <Pressable testID="header-nexus-return" accessibilityRole="button" accessibilityLabel="返回天眼 Nexus"
+      style={[s.headerBtn, !desktop && s.headerBtnMobile, nexusCompactHeader && s.nexusMobileButton]}
+      onPress={returnToNexus}>
+      <MaterialIcons name="reply" size={desktop ? 16 : 14} color="#fff" />
+      <Text style={[s.headerBtnText, !desktop && s.headerBtnTextMobile]}>天眼</Text>
+    </Pressable>
+  ) : null;
   useEffect(()=>{
-    if(Platform.OS!=="web"||!accessGranted||!accessSessionId||nexusChannel?.id!==accessSessionId||embeddedFloating)return;
-    const a=document.createElement("a");a.href="https://verification-service-200w.onrender.com/nexus/";a.style.cssText="position:fixed;top:calc(env(safe-area-inset-top, 0px) + 62px);right:10px;z-index:9999;display:flex;align-items:center;gap:6px;padding:8px 12px;background:#fffaf0;color:#795b30;border:1px solid #d4b77d;border-radius:9px;font:600 12px system-ui;text-decoration:none";
-    const img=document.createElement("img");img.src="https://verification-service-200w.onrender.com/nexus/assets/nexus-n-mark.png";img.alt="";img.style.cssText="width:22px;height:22px;object-fit:contain";a.append(img,document.createTextNode("返回天眼 Nexus"));a.onclick=(event)=>{if(window.location.origin==="https://mt.scarabheart.com"&&window.parent!==window){event.preventDefault();window.parent.postMessage({type:"nexus:return"},"https://nexus.scarabheart.com");}};document.body.append(a);if(window.location.origin==="https://mt.scarabheart.com"&&window.parent!==window)requestAnimationFrame(()=>requestAnimationFrame(()=>window.parent.postMessage({type:"nexus:ready"},"https://nexus.scarabheart.com")));return ()=>a.remove();
-  },[accessGranted,accessSessionId,embeddedFloating]);
+    if(!hasNexusReturn)return;
+    let active=true;
+    requestAnimationFrame(()=>requestAnimationFrame(()=>{
+      if(!active)return;
+      document.documentElement.classList.remove("nexus-enter");
+      if(window.location.origin==="https://mt.scarabheart.com"&&window.parent!==window)window.parent.postMessage({type:"nexus:ready"},"https://nexus.scarabheart.com");
+    }));
+    return ()=>{active=false;};
+  },[hasNexusReturn,accessSessionId]);
   if (embeddedFloating) {
     return (
       <View style={{flex:1, backgroundColor:"transparent"}}>
@@ -9406,6 +9429,7 @@ export default function HomeScreen() {
           style={[
             s.topbar,
             !desktop ? s.topbarMobile : null,
+            nexusCompactHeader && s.nexusMobileTopbar,
             activePlatform === "DG" && s.topbarDg,
             activePlatform === "SA" && s.topbarAb,
             activePlatform === "MV" && s.topbarDb,
@@ -9439,9 +9463,9 @@ export default function HomeScreen() {
               </View>
             </View>
           </View>
-          <View style={[s.headerActions, !desktop && s.headerActionsMobile]}>
+          <View style={[s.headerActions, !desktop && s.headerActionsMobile, nexusCompactHeader && s.nexusMobileActions]}>
             <Pressable
-              style={[s.lineBtn, !desktop && s.lineBtnMobile]}
+              style={[s.lineBtn, !desktop && s.lineBtnMobile, nexusCompactHeader && s.nexusMobileLine]}
               onPress={openLineContact}
             >
               <View style={[s.lineLogo, !desktop && s.lineLogoMobile]}>
@@ -9450,21 +9474,21 @@ export default function HomeScreen() {
               {desktop ? <Text style={s.lineText}>LINE</Text> : null}
             </Pressable>
             <Pressable
-              style={[s.headerBtn, !desktop && s.headerBtnMobile]}
+              style={[s.headerBtn, !desktop && s.headerBtnMobile, nexusCompactHeader && s.nexusMobileButton]}
               onPress={() => setHelpOpen(true)}
             >
               <MaterialIcons name="help-outline" size={desktop ? 16 : 14} color="#fff" />
               <Text style={[s.headerBtnText, !desktop && s.headerBtnTextMobile]}>說明</Text>
             </Pressable>
             <Pressable
-              style={[s.headerBtn, !desktop && s.headerBtnMobile]}
+              style={[s.headerBtn, !desktop && s.headerBtnMobile, nexusCompactHeader && s.nexusMobileButton]}
               onPress={logoutSession}
             >
               <MaterialIcons name="logout" size={desktop ? 16 : 14} color="#fff" />
               <Text style={[s.headerBtnText, !desktop && s.headerBtnTextMobile]}>登出</Text>
             </Pressable>
             <Pressable
-              style={[s.headerBtn, !desktop && s.headerBtnMobile]}
+              style={[s.headerBtn, !desktop && s.headerBtnMobile, nexusCompactHeader && s.nexusMobileButton]}
               onPress={() => setConnectionOpen(true)}
             >
               <MaterialIcons name="settings" size={desktop ? 16 : 14} color="#fff" />
@@ -9477,6 +9501,7 @@ export default function HomeScreen() {
                 style={[
                   s.headerBtn,
                   !desktop && s.headerBtnMobile,
+                  nexusCompactHeader && s.nexusMobileButton,
                   walletTransferBusy && s.headerBtnMuted,
                 ]}
               >
@@ -9490,6 +9515,7 @@ export default function HomeScreen() {
                 </Text>
               </Pressable>
             ) : null}
+            {nexusReturnButton()}
           </View>
         </View>
         {accessSessionCheck.data?.valid ? (
@@ -10218,7 +10244,7 @@ export default function HomeScreen() {
         {mtOpen ? (
           <View style={[s.mtOverlay, { pointerEvents: "box-none" } as any]}>
             <View style={[s.mtScreen, { pointerEvents: "box-none" } as any]}>
-              <View style={[s.mtTop, gameViewPlatform === "DG" && s.topbarDg]}>
+              <View style={[s.mtTop, gameViewPlatform === "DG" && s.topbarDg, nexusCompactHeader && s.nexusMobileTopbar]}>
                 <View style={s.brandRow}>
                   <View
                     style={[
@@ -10250,9 +10276,9 @@ export default function HomeScreen() {
                     </View>
                   </View>
                 </View>
-                <View style={[s.headerActions, !desktop && s.headerActionsMobile]}>
+                <View style={[s.headerActions, !desktop && s.headerActionsMobile, nexusCompactHeader && s.nexusMobileActions]}>
                   <Pressable
-                    style={[s.lineBtn, !desktop && s.lineBtnMobile]}
+                    style={[s.lineBtn, !desktop && s.lineBtnMobile, nexusCompactHeader && s.nexusMobileLine]}
                     onPress={openLineContact}
                   >
                     <View style={[s.lineLogo, !desktop && s.lineLogoMobile]}>
@@ -10261,14 +10287,14 @@ export default function HomeScreen() {
                     {desktop ? <Text style={s.lineText}>LINE</Text> : null}
                   </Pressable>
                   <Pressable
-                    style={[s.headerBtn, !desktop && s.headerBtnMobile]}
+                    style={[s.headerBtn, !desktop && s.headerBtnMobile, nexusCompactHeader && s.nexusMobileButton]}
                     onPress={() => setHelpOpen(true)}
                   >
                     <MaterialIcons name="help-outline" size={desktop ? 16 : 14} color="#fff" />
                     <Text style={[s.headerBtnText, !desktop && s.headerBtnTextMobile]}>說明</Text>
                   </Pressable>
                   <Pressable
-                    style={[s.headerBtn, !desktop && s.headerBtnMobile]}
+                    style={[s.headerBtn, !desktop && s.headerBtnMobile, nexusCompactHeader && s.nexusMobileButton]}
                     onPress={closeGameView}
                   >
                     <MaterialIcons name="arrow-back" size={desktop ? 16 : 14} color="#fff" />
@@ -10276,6 +10302,7 @@ export default function HomeScreen() {
                       回牌路
                     </Text>
                   </Pressable>
+                  {nexusReturnButton()}
                 </View>
               </View>
               <View style={[s.iframeWrap, { pointerEvents: "auto" } as any]}>
@@ -10436,6 +10463,10 @@ const s = StyleSheet.create({
     flexShrink: 0,
   },
   headerBtnMobile: { height: 30, paddingHorizontal: 6, gap: 3 },
+  nexusMobileTopbar: { flexWrap: "nowrap" },
+  nexusMobileActions: { flex: 0, flexGrow: 0, flexShrink: 0, flexBasis: "auto", flexWrap: "nowrap", gap: 3 },
+  nexusMobileButton: { width: 36, height: 36, paddingHorizontal: 1, flexDirection: "column", justifyContent: "center", gap: 1 },
+  nexusMobileLine: { width: 32, height: 36, paddingHorizontal: 0, justifyContent: "center" },
   headerBtnMuted: { opacity: 0.55 },
   headerBtnText: { color: "#fff", fontSize: 10, fontWeight: "800" },
   headerBtnTextMobile: { fontSize: 9 },
