@@ -2704,9 +2704,9 @@ function AccessScreen({
   const [nexusPending,setNexusPending]=useState(()=>Platform.OS==="web"&&typeof window!=="undefined"&&new URLSearchParams(window.location.search).get("nexus")==="1");
   useEffect(()=>{
     if(Platform.OS!=="web"||new URLSearchParams(window.location.search).get("nexus")!=="1")return;
-    window.history.replaceState(null,"",window.location.pathname);
+    // Keep Nexus entry marker until authorization succeeds.
     submittingRef.current=true;
-    fetch("/api/nexus/sso/session",{method:"POST",credentials:"same-origin",cache:"no-store"}).then(async r=>{const x=await r.json();if(!r.ok||!x.sessionId||!x.platformToken)throw Error(x.error||"天眼授權失效");nexusChannel={id:x.sessionId,key:x.feedKey};onAuthenticated(x.sessionId,x.platformToken,"TZ");}).catch(()=>window.location.replace("https://verification-service-200w.onrender.com/nexus/?entry=failed")).finally(()=>{submittingRef.current=false;});
+    fetch("/api/nexus/sso/session",{method:"POST",credentials:"same-origin",cache:"no-store",signal:AbortSignal.timeout(15000)}).then(async r=>{const x=await r.json();if(!r.ok||!x.sessionId||!x.platformToken)throw Error(x.error||"天眼授權失效");nexusChannel={id:x.sessionId,key:x.feedKey};onAuthenticated(x.sessionId,x.platformToken,"TZ");}).catch(()=>window.location.replace("https://verification-service-200w.onrender.com/nexus/?entry=failed")).finally(()=>{submittingRef.current=false;});
   },[]);
 
   const playCount = useRef(0);
@@ -2814,7 +2814,7 @@ function AccessScreen({
       submittingRef.current = false;
     }
   };
-  if(nexusPending)return <View style={{flex:1,backgroundColor:"#101820",alignItems:"center",justifyContent:"center"}}><Text style={{color:"#f3d696"}}>正在進入御策百家…</Text></View>;
+  if(nexusPending)return <View style={{flex:1,backgroundColor:"#fffaf0",alignItems:"center",justifyContent:"center"}}>{Platform.OS==="web"?createElement("img",{src:"https://verification-service-200w.onrender.com/nexus/assets/nexus-n-mark.png",alt:"天眼 Nexus",style:{width:88,height:88,objectFit:"contain",marginBottom:20}}):null}<Text style={{color:"#795b30",fontSize:22,fontWeight:"700"}}>天眼 Nexus</Text><Text style={{color:"#9b8050",marginTop:12}}>即時多桌牌路 · 安全連線中</Text></View>;
 
   return (
     <ScreenContainer
