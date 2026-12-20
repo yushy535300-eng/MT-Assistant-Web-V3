@@ -9320,6 +9320,11 @@ export default function HomeScreen() {
         </Modal>
   );
 
+  useEffect(()=>{
+    if(Platform.OS!=="web"||!accessGranted||!accessSessionId||nexusChannel?.id!==accessSessionId||embeddedFloating)return;
+    const a=document.createElement("a");a.href="https://verification-service-200w.onrender.com/nexus/";a.style.cssText="position:fixed;top:calc(env(safe-area-inset-top, 0px) + 62px);right:10px;z-index:9999;display:flex;align-items:center;gap:6px;padding:8px 12px;background:#fffaf0;color:#795b30;border:1px solid #d4b77d;border-radius:9px;font:600 12px system-ui;text-decoration:none";
+    const img=document.createElement("img");img.src="https://verification-service-200w.onrender.com/nexus/assets/nexus-n-mark.png";img.alt="";img.style.cssText="width:22px;height:22px;object-fit:contain";a.append(img,document.createTextNode("返回天眼 Nexus"));document.body.append(a);return ()=>a.remove();
+  },[accessGranted,accessSessionId,embeddedFloating]);
   if (embeddedFloating) {
     return (
       <View style={{flex:1, backgroundColor:"transparent"}}>
