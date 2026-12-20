@@ -1,3 +1,4 @@
+import { isKnownDgEbTable } from "../lib/dg-eb-catalog";
 import tls, { type TLSSocket } from "node:tls";
 import { createCipheriv, createHash, randomBytes } from "node:crypto";
 import { DG_PNL_REPORT_LIST, dgReportDay, isDgPnlReply, parseDgDailyPnl, type DgDailyPnl } from "../lib/dg-report";
@@ -785,7 +786,7 @@ export class DgRelay {
   }
   private requestVideos() {
     if (this.transportMode !== "raw") return;
-    const baccarat = this.tables().filter(t => /^BAC\d+/i.test(t.apiId) || /^TID\d+/i.test(t.apiId));
+    const baccarat = this.tables().filter(t => /^BAC\d+/i.test(t.apiId) || /^TID\d+/i.test(t.apiId) || isKnownDgEbTable(t.apiId, t.tableBadge));
     baccarat.forEach((t, idx) => {
       const tableId = Number(t.tableBadge); if (!tableId || this.initialVideoRequested.has(tableId)) return;
       this.initialVideoRequested.add(tableId);

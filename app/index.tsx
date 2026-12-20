@@ -1,4 +1,5 @@
 import { loginWithUrntech } from "@/lib/urntech-login";
+import { DG_EB_TABLES } from "@/lib/dg-eb-catalog";
 import {
   createElement,
   memo,
@@ -483,6 +484,7 @@ const dgPlaceholderDefs = [
   ["TID354", "S07", "50106"],
   ["TID77842", "S09", "50107"],
   ["TID77846", "S10", "50108"],
+  ...DG_EB_TABLES,
 ] as const;
 const dgPlaceholderTables: TableData[] = dgPlaceholderDefs.map(
   ([apiId, roomId, tableBadge]) => ({
