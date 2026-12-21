@@ -74,7 +74,7 @@ async function startServer() {
     }const x=await r.json() as {username:string;platform:string;token:string;feedKey?:string};
     if(x.platform!=="TZ"||!x.username||!x.token)return res.status(403).json({error:"會員驗證失敗"});
     const username=x.username.trim().toLowerCase();const access=await authorizeNexusMember(username,"TZ");if(!access.allowed)return res.status(403).json({error:"會員未授權"});
-    const sessionId=randomUUID();await saveTrackerSession({sessionId,platform:"TZ",username});res.json({sessionId,platform:"TZ",platformToken:x.token,feedKey:x.feedKey});
+    const sessionId=randomUUID();await saveTrackerSession({sessionId,platform:"TZ",username,entrySource:"nexus"});res.json({sessionId,platform:"TZ",platformToken:x.token,feedKey:x.feedKey});
     }catch{return res.status(503).json({error:"天眼連線暫時失敗"});}
   });
 
@@ -244,7 +244,7 @@ async function startServer() {
     appId: "baccarat-helper",
     getPool,
     readRiskTrackerIdentity,
-    publicOrigin: process.env.PRESENCE_PUBLIC_ORIGIN || "https://mt-assistant-web-v3.onrender.com",
+    publicOrigin: process.env.PRESENCE_PUBLIC_ORIGIN || "https://mt-assistant-web-v3.onrender.com", publicOrigins:["https://mt-assistant-web-v3.onrender.com","https://mt.scarabheart.com"],
   });
 
   const adminRedirect = (res: any, msg = "") =>

@@ -63,6 +63,7 @@ export async function ensureWhitelistTables() {
     username VARCHAR(128) NOT NULL,
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
   )`);
+  await db.query(`ALTER TABLE tracker_sessions ADD COLUMN IF NOT EXISTS entry_source VARCHAR(16) NOT NULL DEFAULT 'unknown'`);
   await db.query(`CREATE UNIQUE INDEX IF NOT EXISTS tracker_sessions_platform_username_ci ON tracker_sessions (UPPER(platform), LOWER(username))`);
 
   const seed = await db.query(`SELECT meta_value FROM mt_app_meta WHERE meta_key=$1 LIMIT 1`, ["tz_whitelist_initial_seed_pg_v1"]);

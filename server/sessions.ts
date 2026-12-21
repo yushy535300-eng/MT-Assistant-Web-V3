@@ -3,7 +3,7 @@ import { writeFileSync, readFileSync, mkdirSync } from "node:fs";
 import path from "node:path";
 import { ensureWhitelistTables, getPool } from "./whitelist";
 
-export type TrackerSession = { sessionId: string; platform: string; username: string };
+export type TrackerSession = { sessionId: string; platform: string; username: string; entrySource?: 'nexus'|'direct'|'unknown' };
 
 const memory = new Map<string, TrackerSession>();
 const filePath = path.resolve(process.cwd(), ".data", "tracker-sessions.json");
@@ -57,10 +57,10 @@ export function hasActiveTrackerSession(sessionId: string) {
 export async function readRiskTrackerIdentity(
   db: { query: (text: string, values?: unknown[]) => Promise<{ rows?: any[] }> },
   sessionId: string,
-): Promise<{ platform: string; username: string } | null> {
+): Promise<{ platform: string; username: string; entrySource?: string } | null> {
   if (!sessionId) return null;
   const result = await db.query(
-    `SELECT s.platform, s.username
+    `SELECT s.platform, s.username, s.entry_source
      FROM tracker_sessions s
      JOIN tz_whitelist w
        ON UPPER(w.platform)=UPPER(s.platform)
@@ -74,7 +74,7 @@ export async function readRiskTrackerIdentity(
   const row = result.rows?.[0];
   if(row&&!await checkProgram(db,row.username,row.platform,"baccarat-helper"))return null;
   return row
-    ? { platform: String(row.platform), username: String(row.username) }
+    ? { platform: String(row.platform), username: String(row.username), ...(row.entry_source==='nexus'||row.entry_source==='direct'?{entrySource:row.entry_source}:{}) }
     : null;
 }
 
@@ -124,8 +124,8 @@ export async function saveTrackerSession(session: TrackerSession) {
     session.username,
   ]);
   await db.query(
-    `INSERT INTO tracker_sessions (session_id, platform, username, updated_at) VALUES ($1,$2,$3,NOW())`,
-    [session.sessionId, session.platform, session.username],
+    `INSERT INTO tracker_sessions (session_id, platform, username, updated_at,entry_source) VALUES ($1,$2,$3,NOW(),$4)`,
+    [session.sessionId, session.platform, session.username, session.entrySource||'direct'],
   );
 }
 

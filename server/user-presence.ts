@@ -7,12 +7,13 @@ import { randomUUID } from "node:crypto";
 import WebSocket, { WebSocketServer } from "ws";
 
 type Database = { query: (text: string, values?: any[]) => Promise<{ rows?: any[] }> };
-type Identity = { platform: string; username: string };
+type Identity = { platform: string; username: string; entrySource?: string };
 type RawData = string | Buffer | ArrayBuffer | Buffer[];
 
 export type PresenceDependencies = {
   appId?: "autobac" | "baccarat-helper" | "scarab-heart";
   publicOrigin?: string;
+  publicOrigins?: string[];
   /** Tests may inject an anonymous mock. Production obtains the existing PG pool. */
   db?: Database | null;
   getPool?: () => Database | null;
@@ -47,6 +48,7 @@ export function ensureUserPresence(db: Database): Promise<void> {
       last_seen_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     )`);
     await db.query(`ALTER TABLE autobac_user_presence ADD COLUMN IF NOT EXISTS app_id VARCHAR(32) NOT NULL DEFAULT 'autobac'`);
+    await db.query(`ALTER TABLE autobac_user_presence ADD COLUMN IF NOT EXISTS entry_source VARCHAR(16) NOT NULL DEFAULT 'unknown'`);
     await db.query(`CREATE TABLE IF NOT EXISTS scarab_member_usage_sessions (
       connection_id UUID PRIMARY KEY, platform VARCHAR(16) NOT NULL,
       username_key VARCHAR(128) NOT NULL, app_id VARCHAR(32) NOT NULL,
@@ -105,7 +107,7 @@ function parseFrame(data: RawData): Record<string, unknown> | null {
 }
 
 /** Browser Origin is a scheme + authority; accept no path/query/opaque origin. */
-function isSameOrigin(req: IncomingMessage, publicOrigin?: string): boolean {
+function isSameOrigin(req: IncomingMessage, publicOrigin?: string, publicOrigins: string[] = []): boolean {
   const origin = req.headers.origin;
   const host = req.headers.host;
   if (typeof origin !== "string" || !origin || typeof host !== "string" || !host) return false;
@@ -116,7 +118,7 @@ function isSameOrigin(req: IncomingMessage, publicOrigin?: string): boolean {
     const transportProtocol = (req.socket as any).encrypted ? 'https:' : 'http:';
     const expected = publicOrigin ? new URL(publicOrigin) : new URL(`${transportProtocol}//${host}`);
     return (
-      parsed.origin === expected.origin &&
+      (parsed.origin === expected.origin || publicOrigins.includes(parsed.origin)) &&
       ["http:", "https:"].includes(parsed.protocol) &&
       parsed.origin !== "null" &&
       !parsed.username &&
@@ -428,10 +430,10 @@ export function registerUserPresence(
           identity = checked;
           await db.query(
             `INSERT INTO autobac_user_presence
-              (connection_id, platform, username_key, running, last_seen_at, app_id)
-             VALUES ($1, $2, $3, FALSE, NOW(), $4)
+              (connection_id, platform, username_key, running, last_seen_at, app_id, entry_source)
+             VALUES ($1, $2, $3, FALSE, NOW(), $4, $5)
              ON CONFLICT (connection_id) DO NOTHING`,
-            [connectionId, checked.platform, checked.usernameKey, appId],
+            [connectionId, checked.platform, checked.usernameKey, appId, verified?.entrySource === 'nexus' ? 'nexus' : verified?.entrySource === 'direct' ? 'direct' : 'unknown'],
           );
           await db.query(
             `UPDATE tz_whitelist SET last_used_at=GREATEST(COALESCE(last_used_at,'-infinity'::timestamptz),NOW())
@@ -497,7 +499,7 @@ export function registerUserPresence(
     // Do not consume or disturb the DG/external proxy upgrade paths.
     if (url.pathname !== PRESENCE_PATH) return;
     // Session credentials are accepted only in the first WS data frame, never in a URL.
-    if (url.search || !isSameOrigin(req, deps.publicOrigin)) {
+    if (url.search || !isSameOrigin(req, deps.publicOrigin, deps.publicOrigins)) {
       rejectUpgrade(socket, url.search ? 400 : 403);
       return;
     }
